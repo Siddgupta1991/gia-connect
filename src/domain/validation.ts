@@ -8,7 +8,22 @@ export const LIMITS = {
   broadcastBodyMax: 240,
   messageMax: 1000,
   reasonMin: 5,
+  attachmentsMax: 3,
+  videoMaxSeconds: 30,
 } as const;
+
+/** Returns an error message, or null when the list is fine. */
+export function validateAttachments(list: { kind: string; uri: string; durationMs: number | null }[]): string | null {
+  if (list.length > LIMITS.attachmentsMax) return `Add up to ${LIMITS.attachmentsMax} photos or videos`;
+  for (const a of list) {
+    if (a.kind !== 'image' && a.kind !== 'video') return 'Only photos and videos can be added';
+    if (!a.uri) return 'A photo or video could not be read';
+    // One second of slack, because recorders round up.
+    if (a.kind === 'video' && (a.durationMs ?? 0) > (LIMITS.videoMaxSeconds + 1) * 1000)
+      return `Videos must be ${LIMITS.videoMaxSeconds} seconds or shorter`;
+  }
+  return null;
+}
 
 export interface RegisterInput {
   name: string;

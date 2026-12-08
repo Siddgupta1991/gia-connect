@@ -1,10 +1,13 @@
 import { StyleSheet, View } from 'react-native';
 import { colors } from '../theme';
 import { formatTime } from '../utils/time';
+import type { Attachment } from '../domain/types';
 import { AppText } from './AppText';
+import { MediaGallery } from './Attachments';
 
-export function MessageBubble({ text, mine, senderName, createdAt }: {
+export function MessageBubble({ text, mine, senderName, createdAt, attachments }: {
   text: string;
+  attachments?: Attachment[];
   mine: boolean;
   senderName: string;
   createdAt: string;
@@ -17,7 +20,12 @@ export function MessageBubble({ text, mine, senderName, createdAt }: {
             {senderName}
           </AppText>
         ) : null}
-        <AppText color={mine ? colors.onPrimary : colors.textPrimary}>{text}</AppText>
+        {attachments && attachments.length > 0 ? (
+          <View style={{ marginVertical: 4 }}>
+            <MediaGallery items={attachments} size={attachments.length === 1 ? 200 : 96} />
+          </View>
+        ) : null}
+        {text ? <AppText color={mine ? colors.onPrimary : colors.textPrimary}>{text}</AppText> : null}
         <AppText variant="caption" color={mine ? '#E0E7FF' : colors.textHint} style={{ alignSelf: 'flex-end' }}>
           {mine ? 'You · ' : ''}
           {formatTime(createdAt)}

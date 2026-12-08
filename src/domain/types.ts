@@ -16,6 +16,21 @@ export type CategoryId = 'road' | 'water' | 'dead_animal' | 'parking' | 'other';
 export type Severity = 'low' | 'medium' | 'high' | 'critical';
 export type Status = 'open' | 'in_progress' | 'fixed' | 'resolved';
 
+export type AttachmentKind = 'image' | 'video';
+
+/** A photo or video. `uri` points at a file kept in the app's own storage on this phone. */
+export interface Attachment {
+  id: string;
+  kind: AttachmentKind;
+  uri: string;
+  width: number;
+  height: number;
+  durationMs: number | null; // videos only
+}
+
+/** What the picker hands over before the attachment is saved. */
+export type AttachmentDraft = Omit<Attachment, 'id'>;
+
 export interface Complaint {
   id: string;
   number: number; // human friendly, shown as #101
@@ -34,6 +49,8 @@ export interface Complaint {
   resolvedAt: string | null;
   resolvedBy: string | null;
   chatDeleted: boolean;
+  /** Photos and videos added when raising. Optional so data saved before this field still loads. */
+  attachments?: Attachment[];
 }
 
 export interface Message {
@@ -41,7 +58,8 @@ export interface Message {
   complaintId: string;
   senderId: string | null; // null for system messages
   kind: 'text' | 'system';
-  text: string;
+  text: string; // may be empty when the message carries attachments
+  attachments?: Attachment[];
   createdAt: string;
 }
 

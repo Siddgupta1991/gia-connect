@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { LocalRepository, type KeyValueStore } from './localRepository';
+import { deviceMediaStore } from './deviceMediaStore';
+import { defaultCtx, LocalRepository, type KeyValueStore } from './localRepository';
 import type { Repository } from './repository';
 
 const asyncStore: KeyValueStore = {
@@ -9,7 +10,7 @@ const asyncStore: KeyValueStore = {
 };
 
 /** The one repository the app uses. Swap this line for a SupabaseRepository in Stage 2. */
-export const repo: Repository = new LocalRepository(asyncStore);
+export const repo: Repository = new LocalRepository(asyncStore, defaultCtx, deviceMediaStore);
 
 export const SESSION_KEY = 'gia.session.v1';
 export const sessionStore = asyncStore;

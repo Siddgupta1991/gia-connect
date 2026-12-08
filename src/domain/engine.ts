@@ -8,6 +8,8 @@ import { firstName, normaliseLocation, SEVERITY_LABEL, STATUS_LABEL } from './la
 import { transitionKind } from './lifecycle';
 import * as N from './notifications';
 import type {
+  Attachment,
+  AttachmentDraft,
   Audience,
   Broadcast,
   CategoryId,
@@ -18,7 +20,14 @@ import type {
   Status,
   User,
 } from './types';
-import { LIMITS, validateDescription, validateLocation, validateRegister, type RegisterInput } from './validation';
+import {
+  LIMITS,
+  validateAttachments,
+  validateDescription,
+  validateLocation,
+  validateRegister,
+  type RegisterInput,
+} from './validation';
 import { canAddPeople, canChat, canViewComplaint, isInThread, unique } from './visibility';
 
 export class DomainError extends Error {
@@ -108,6 +117,37 @@ export interface NewComplaintInput {
   subCategory: string;
   location: string;
   description: string;
+  attachments?: AttachmentDraft[];
+}
+
+export function validateAttachmentsOrThrow(drafts: AttachmentDraft[]) {
+  const err = validateAttachments(drafts);
+  if (err) throw new DomainError(err, 'attachments');
+}
+
+function toAttachments(ctx: Ctx, drafts: AttachmentDraft[] = []): Attachment[] {
+  validateAttachmentsOrThrow(drafts);
+  return drafts.map((d) => ({
+    id: ctx.id(),
+    kind: d.kind,
+    uri: d.uri,
+    width: d.width,
+    height: d.height,
+    durationMs: d.kind === 'video' ? d.durationMs : null,
+  }));
+}
+
+/** File uris of every attachment in a complaint's chat. Used to delete the files on resolution. */
+export function chatAttachmentUris(db: Database, complaintId: string): string[] {
+  return db.messages.filter((m) => m.complaintId === complaintId).flatMap((m) => (m.attachments ?? []).map((a) => a.uri));
+}
+
+/** Every attachment file the data refers to. */
+export function allAttachmentUris(db: Database): string[] {
+  return [
+    ...db.complaints.flatMap((c) => (c.attachments ?? []).map((a) => a.uri)),
+    ...db.messages.flatMap((m) => (m.attachments ?? []).map((a) => a.uri)),
+  ];
 }
 
 export function createComplaint(db: Database, ctx: Ctx, actorId: string, input: NewComplaintInput): Complaint {
@@ -118,6 +158,7 @@ export function createComplaint(db: Database, ctx: Ctx, actorId: string, input: 
   if (locErr) throw new DomainError(locErr, 'location');
   const descErr = validateDescription(input.description);
   if (descErr) throw new DomainError(descErr, 'description');
+  const attachments = toAttachments(ctx, input.attachments);
 
   const now = ctx.now();
   const c: Complaint = {
@@ -138,6 +179,7 @@ export function createComplaint(db: Database, ctx: Ctx, actorId: string, input: 
     resolvedAt: null,
     resolvedBy: null,
     chatDeleted: false,
+    attachments,
   };
   db.complaints.push(c);
   systemMessage(db, ctx, c.id, `${actor.name} raised this complaint`);
@@ -233,19 +275,37 @@ export function resolveComplaint(db: Database, ctx: Ctx, actorId: string, compla
   notify(db, ctx, N.statusChanged(actor, c, 'resolved'));
 }
 
-export function sendMessage(db: Database, ctx: Ctx, actorId: string, complaintId: string, text: string): Message {
+export function sendMessage(
+  db: Database,
+  ctx: Ctx,
+  actorId: string,
+  complaintId: string,
+  text: string,
+  drafts: AttachmentDraft[] = [],
+): Message {
   const actor = getUser(db, actorId);
   const c = getComplaintFor(db, actor, complaintId);
   if (!canChat(actor, c)) throw new DomainError('This chat is closed');
   const body = text.trim();
-  if (!body) throw new DomainError('Type a message');
+  if (!body && drafts.length === 0) throw new DomainError('Type a message');
   if (body.length > LIMITS.messageMax) throw new DomainError('Message is too long');
+  const attachments = toAttachments(ctx, drafts);
   joinAsWorker(actor, c);
   const m: Message = { id: ctx.id(), complaintId: c.id, senderId: actor.id, kind: 'text', text: body, createdAt: ctx.now() };
+  if (attachments.length > 0) m.attachments = attachments;
   db.messages.push(m);
   c.updatedAt = m.createdAt;
-  notify(db, ctx, [N.newMessage(actor, c, body)]);
+  notify(db, ctx, [N.newMessage(actor, c, body || mediaSummary(attachments))]);
   return m;
+}
+
+/** "Sent a photo", "Sent 2 videos", "Sent 3 photos and videos". */
+export function mediaSummary(list: { kind: string }[]): string {
+  const photos = list.filter((a) => a.kind === 'image').length;
+  const videos = list.length - photos;
+  if (photos && videos) return `Sent ${list.length} photos and videos`;
+  if (videos) return videos === 1 ? 'Sent a video' : `Sent ${videos} videos`;
+  return photos === 1 ? 'Sent a photo' : `Sent ${photos} photos`;
 }
 
 // ---------- Notifications ----------

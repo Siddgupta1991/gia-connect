@@ -1,8 +1,9 @@
 import { findSimilar, locationSuggestions } from '../domain/duplicates';
 import * as E from '../domain/engine';
-import type { CategoryId, Complaint, Database, PublicUser, Severity, Status, User } from '../domain/types';
+import type { AttachmentDraft, CategoryId, Complaint, Database, PublicUser, Severity, Status, User } from '../domain/types';
 import type { RegisterInput } from '../domain/validation';
 import { canViewComplaint, visibleComplaints } from '../domain/visibility';
+import { passThroughMediaStore, type MediaStore } from './mediaStore';
 import type { Repository } from './repository';
 import { buildSeed, DB_VERSION } from './seed';
 
@@ -51,7 +52,32 @@ export class LocalRepository implements Repository {
   constructor(
     private store: KeyValueStore,
     private ctx: E.Ctx = defaultCtx,
+    private media: MediaStore = passThroughMediaStore,
   ) {}
+
+  /** Copies picked files into lasting storage. On failure, removes the copies made so far. */
+  private async keepAll(drafts: AttachmentDraft[] = []): Promise<AttachmentDraft[]> {
+    const kept: AttachmentDraft[] = [];
+    try {
+      for (const d of drafts) kept.push({ ...d, uri: await this.media.keep(d.uri) });
+    } catch {
+      await this.media.remove(kept.map((k) => k.uri));
+      throw new E.DomainError('Could not save the photo or video. Check your phone storage and try again.');
+    }
+    return kept;
+  }
+
+  /** Runs a change that adds attachments. If the change is refused, the copied files are deleted again. */
+  private async withKept<T>(drafts: AttachmentDraft[] | undefined, fn: (kept: AttachmentDraft[]) => Promise<T>): Promise<T> {
+    E.validateAttachmentsOrThrow(drafts ?? []);
+    const kept = await this.keepAll(drafts);
+    try {
+      return await fn(kept);
+    } catch (e) {
+      await this.media.remove(kept.map((k) => k.uri));
+      throw e;
+    }
+  }
 
   async init() {
     if (this.db) return;
@@ -154,7 +180,9 @@ export class LocalRepository implements Repository {
   }
 
   createComplaint(actorId: string, input: E.NewComplaintInput) {
-    return this.mutate((d) => E.createComplaint(d, this.ctx, actorId, input));
+    return this.withKept(input.attachments, (attachments) =>
+      this.mutate((d) => E.createComplaint(d, this.ctx, actorId, { ...input, attachments })),
+    );
   }
 
   joinComplaint(actorId: string, complaintId: string) {
@@ -178,8 +206,14 @@ export class LocalRepository implements Repository {
     return this.mutate((d) => E.reopenComplaint(d, this.ctx, actorId, complaintId, reason));
   }
 
-  resolveComplaint(actorId: string, complaintId: string) {
-    return this.mutate((d) => E.resolveComplaint(d, this.ctx, actorId, complaintId));
+  async resolveComplaint(actorId: string, complaintId: string) {
+    const uris = await this.mutate((d) => {
+      const files = E.chatAttachmentUris(d, complaintId);
+      E.resolveComplaint(d, this.ctx, actorId, complaintId);
+      return files;
+    });
+    // The chat is gone from the data, so its photos and videos go too.
+    await this.media.remove(uris);
   }
 
   // ---------- Chat ----------
@@ -192,8 +226,10 @@ export class LocalRepository implements Repository {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
-  sendMessage(actorId: string, complaintId: string, text: string) {
-    return this.mutate((d) => E.sendMessage(d, this.ctx, actorId, complaintId, text));
+  sendMessage(actorId: string, complaintId: string, text: string, attachments?: AttachmentDraft[]) {
+    return this.withKept(attachments, (kept) =>
+      this.mutate((d) => E.sendMessage(d, this.ctx, actorId, complaintId, text, kept)),
+    );
   }
 
   // ---------- Notifications ----------
@@ -234,5 +270,6 @@ export class LocalRepository implements Repository {
     await this.mutate((d) => {
       Object.assign(d, buildSeed());
     });
+    await this.media.clear();
   }
 }

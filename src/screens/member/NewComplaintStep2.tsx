@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../../components/AppText';
+import { AttachSheet, DraftStrip } from '../../components/Attachments';
 import { Button } from '../../components/Button';
 import { Chip } from '../../components/Chip';
 import { CategoryIcon } from '../../components/ComplaintCard';
@@ -13,6 +14,7 @@ import { useToast } from '../../components/Toast';
 import { repo } from '../../data';
 import { getCategory } from '../../domain/categories';
 import { complaintNo } from '../../domain/labels';
+import type { AttachmentDraft } from '../../domain/types';
 import { LIMITS, validateDescription, validateLocation } from '../../domain/validation';
 import type { RootScreenProps } from '../../navigation/types';
 import { useMe } from '../../state/AuthContext';
@@ -29,6 +31,9 @@ export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [touched, setTouched] = useState({ location: false, description: false });
   const [loading, setLoading] = useState(false);
+  const [media, setMedia] = useState<AttachmentDraft[]>([]);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const remaining = LIMITS.attachmentsMax - media.length;
 
   useEffect(() => {
     repo.locationSuggestions().then(setSuggestions);
@@ -42,7 +47,7 @@ export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'
     setTouched({ location: true, description: true });
     if (!ready || loading) return;
     setLoading(true);
-    const draft = { category, subCategory, location, description };
+    const draft = { category, subCategory, location, description, attachments: media };
     try {
       const similar = await repo.findSimilar(me.id, category, location);
       if (similar.length > 0) {
@@ -104,6 +109,24 @@ export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'
             maxLength={LIMITS.descriptionMax + 20}
             placeholder="What did you see? Since when?"
           />
+          <View style={{ gap: 4 }}>
+            <AppText variant="label">Photos or videos (optional)</AppText>
+            <AppText variant="caption" color={colors.textSecondary}>
+              Up to {LIMITS.attachmentsMax}. Videos up to {LIMITS.videoMaxSeconds} seconds.
+            </AppText>
+            <DraftStrip items={media} onRemove={(i) => setMedia((m) => m.filter((_, j) => j !== i))} />
+            {remaining > 0 ? (
+              <Button
+                title={media.length === 0 ? 'Add photo or video' : 'Add more'}
+                icon="camera"
+                variant="secondary"
+                compact
+                style={{ alignSelf: 'flex-start', marginTop: 8 }}
+                onPress={() => setAttachOpen(true)}
+              />
+            ) : null}
+          </View>
+
           <View style={styles.note}>
             <Feather name="lock" size={16} color={colors.textSecondary} />
             <AppText variant="caption" color={colors.textSecondary} style={{ flex: 1 }}>
@@ -115,6 +138,12 @@ export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'
           <Button title="Submit complaint" onPress={submit} disabled={!ready} loading={loading} />
         </View>
       </KeyboardAvoidingView>
+      <AttachSheet
+        visible={attachOpen}
+        onClose={() => setAttachOpen(false)}
+        remaining={remaining}
+        onPicked={(d) => setMedia((m) => [...m, ...d].slice(0, LIMITS.attachmentsMax))}
+      />
     </Screen>
   );
 }

@@ -10,7 +10,7 @@ Built with Expo (SDK 58), React Native 0.88, TypeScript (strict) and React Navig
 ## Download the Android app (APK)
 
 1. Open the **Releases** page: https://github.com/Siddgupta1991/gia-connect/releases
-2. Under the latest release (`GIA Connect 1.0.0 (build N)`), download `gia-connect-1.0.0.apk`.
+2. Under the latest release (`GIA Connect <version> (build N)`), download `gia-connect-<version>.apk`.
 3. Open it on an Android phone. If asked, allow "Install unknown apps" for your browser or file manager.
 
 Every push to `main` builds a new APK with GitHub Actions and publishes it as a new release. You can also start a build by hand: **Actions > Android APK > Run workflow**.
@@ -44,6 +44,7 @@ This version stores everything on the phone (AsyncStorage). **Two phones do not 
 - **Visibility rule**: a complaint is visible only to the person who raised it, every admin, and people added to it (or who joined it). This is enforced in the data layer (`src/domain/visibility.ts`, `src/domain/engine.ts`), not only in the screens.
 - **Lifecycle**: Open > In progress > Fixed > Resolved. The complainant confirms a fix or reopens it with a reason. Admin can resolve at any time after a confirmation dialog.
 - **Chat deletion**: when a complaint is resolved, every message (text and system) is hard deleted. The complaint record stays for history and hotspots, and the thread shows "This conversation was deleted because the issue was resolved."
+- **Photos and videos**: when raising a complaint and in its chat, people can take a photo, record a video (up to 30 seconds) or pick from the gallery, up to 3 items each time. Tap a thumbnail to open it full screen. Files are copied into the app's own storage on the phone. When a complaint is resolved, the chat's photos and videos are deleted with the chat; photos added when raising the complaint stay with the record. "Reset demo data" deletes all of them.
 - **Notifications** are in app only (Alerts tab with an unread badge). Nobody is ever notified about their own action. No WhatsApp or SMS.
 
 ## Run it locally
@@ -159,12 +160,15 @@ The screens only talk to the `Repository` interface (`src/data/repository.ts`). 
 | `complaints` | `id`, `number` (sequence from 101), `category`, `sub_category`, `location`, `location_key`, `description`, `severity`, `status`, `created_by`, `created_at`, `updated_at`, `resolved_at`, `resolved_by`, `chat_deleted` |
 | `complaint_participants` | `complaint_id`, `user_id`, `kind` (`creator` / `added` / `joined`), `added_by`, `created_at` |
 | `messages` | `id`, `complaint_id`, `sender_id` (null for system), `kind`, `text`, `created_at` |
+| `attachments` | `id`, `complaint_id`, `message_id` (null when added while raising), `kind` (`image` / `video`), `storage_path`, `width`, `height`, `duration_ms`, `created_at` |
 | `notifications` | `id`, `to_user_id`, `kind`, `title`, `body`, `complaint_id`, `broadcast_id`, `created_at`, `read_at` |
 | `broadcasts` | `id`, `sent_by`, `title`, `body`, `audience`, `complaint_id`, `created_at` |
 | `broadcast_recipients` | `broadcast_id`, `user_id` |
 | `push_tokens` | `user_id`, `expo_push_token`, `platform`, `updated_at` |
 
 **Security**: Row Level Security mirrors `visibility.ts`. A complaint row is readable when the user is an admin or has a row in `complaint_participants`. Messages follow their complaint. Role changes and status moves go through Postgres functions (RPC) that call the same rules as `lifecycle.ts`, so a client cannot skip them. Resolving runs in one transaction that deletes the messages and sets `chat_deleted`.
+
+**Media**: photos and videos go to a private Supabase Storage bucket under `complaints/<complaint_id>/`. Storage policies use the same visibility check, and the app shows them through short lived signed URLs. Resolving also deletes the chat's files from the bucket. In Stage 1, `LocalRepository` copies files with `src/data/deviceMediaStore.ts`; Stage 2 swaps that for an upload.
 
 **Push notifications**: register with `expo-notifications`, save the Expo push token in `push_tokens`, and send pushes from a Supabase Edge Function triggered on insert into `notifications` using the Expo Push API. Android delivery goes through Firebase Cloud Messaging, so an FCM project and `google-services.json` (kept out of git, added as an EAS secret) are needed. iOS needs an APNs key in the Expo account.
 
@@ -183,6 +187,7 @@ The screens only talk to the `Repository` interface (`src/data/repository.ts`). 
 - **Admin tab labels** are "Home" and "Issues" (instead of "Dashboard" and "Complaints") so five labels fit at 13 pt on a 360 pt wide phone. Screen titles still say Dashboard and All complaints.
 - **Hint and timestamp text** uses `#78716C` instead of `#A8A29E`, because `#A8A29E` on white fails WCAG AA contrast. `#A8A29E` is still used for the "Not set" severity dot and borders.
 - **APK** is built for ARM ABIs only, to keep it smaller and the build faster.
+- **Media limits**: up to 3 photos or videos per complaint or message, videos up to 30 seconds, photos compressed to about 60 percent JPEG quality. Gallery videos longer than 30 seconds are refused with a message. Video thumbnails show a play mark and the length instead of a frame, to avoid another native module.
 - **App icon** is a white "G" on indigo, generated by a script.
 
 ---

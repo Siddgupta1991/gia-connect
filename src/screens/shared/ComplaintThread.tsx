@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../../components/AppText';
+import { AttachSheet, DraftStrip, MediaGallery } from '../../components/Attachments';
 import { Avatar } from '../../components/Avatar';
 import { SeverityBadge, StatusBadge } from '../../components/Badges';
 import { Button } from '../../components/Button';
@@ -17,7 +18,7 @@ import { repo } from '../../data';
 import { getCategory } from '../../domain/categories';
 import { complaintNo } from '../../domain/labels';
 import { sheetStatusOptions } from '../../domain/lifecycle';
-import type { Complaint, Message } from '../../domain/types';
+import type { AttachmentDraft, Complaint, Message } from '../../domain/types';
 import { LIMITS } from '../../domain/validation';
 import { canAddPeople, canChat, threadMemberIds } from '../../domain/visibility';
 import { useRootNav, type RootScreenProps } from '../../navigation/types';
@@ -140,8 +141,9 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
           </View>
         </View>
       </View>
-      <Card style={{ padding: 14 }}>
+      <Card style={{ padding: 14, gap: 12 }}>
         <AppText>{c.description}</AppText>
+        <MediaGallery items={c.attachments} size={88} />
       </Card>
       <View style={{ gap: 8 }}>
         <AppText variant="label" color={colors.textSecondary}>
@@ -240,6 +242,7 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
                   mine={item.senderId === me.id}
                   senderName={userById(item.senderId)?.name ?? 'Unknown'}
                   createdAt={item.createdAt}
+                  attachments={item.attachments}
                 />
               )
             }
@@ -321,14 +324,18 @@ function Composer({ complaintId, bottomInset }: { complaintId: string; bottomIns
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [media, setMedia] = useState<AttachmentDraft[]>([]);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const remaining = LIMITS.attachmentsMax - media.length;
 
   const send = async () => {
     const t = text.trim();
-    if (!t || sending) return;
+    if ((!t && media.length === 0) || sending) return;
     setSending(true);
     try {
-      await repo.sendMessage(me.id, complaintId, t);
+      await repo.sendMessage(me.id, complaintId, t, media);
       setText('');
+      setMedia([]);
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {
@@ -336,34 +343,52 @@ function Composer({ complaintId, bottomInset }: { complaintId: string; bottomIns
     }
   };
 
-  const canSend = text.trim().length > 0 && !sending;
+  const canSend = (text.trim().length > 0 || media.length > 0) && !sending;
   return (
-    <View style={[styles.composer, { paddingBottom: keyboardOpen ? 8 : Math.max(bottomInset, 8) }]}>
-      <TextInput
-        value={text}
-        onChangeText={setText}
-        placeholder="Write a message"
-        placeholderTextColor={colors.textHint}
-        accessibilityLabel="Message"
-        multiline
-        maxLength={LIMITS.messageMax}
-        maxFontSizeMultiplier={MAX_FONT_SCALE}
-        onFocus={() => setKeyboardOpen(true)}
-        onBlur={() => setKeyboardOpen(false)}
-        style={styles.input}
+    <View style={[styles.composerWrap, { paddingBottom: keyboardOpen ? 8 : Math.max(bottomInset, 8) }]}>
+      <DraftStrip items={media} size={64} onRemove={(i) => setMedia((m) => m.filter((_, j) => j !== i))} />
+      <View style={styles.composer}>
+        <Pressable
+          onPress={() => setAttachOpen(true)}
+          disabled={remaining <= 0 || sending}
+          accessibilityRole="button"
+          accessibilityLabel="Add photo or video"
+          style={({ pressed }) => [styles.attach, pressed && { backgroundColor: '#F5F5F4' }]}
+        >
+          <Feather name="paperclip" size={22} color={remaining > 0 ? colors.textSecondary : colors.border} />
+        </Pressable>
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          placeholder="Write a message"
+          placeholderTextColor={colors.textHint}
+          accessibilityLabel="Message"
+          multiline
+          maxLength={LIMITS.messageMax}
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
+          onFocus={() => setKeyboardOpen(true)}
+          onBlur={() => setKeyboardOpen(false)}
+          style={styles.input}
+        />
+        <Pressable
+          onPress={send}
+          disabled={!canSend}
+          accessibilityRole="button"
+          accessibilityLabel="Send message"
+          style={({ pressed }) => [
+            styles.send,
+            { backgroundColor: canSend ? (pressed ? colors.primaryDark : colors.primary) : colors.border },
+          ]}
+        >
+          <Feather name="send" size={20} color={canSend ? colors.onPrimary : colors.textHint} />
+        </Pressable>
+      </View>
+      <AttachSheet
+        visible={attachOpen}
+        onClose={() => setAttachOpen(false)}
+        remaining={remaining}
+        onPicked={(d) => setMedia((m) => [...m, ...d].slice(0, LIMITS.attachmentsMax))}
       />
-      <Pressable
-        onPress={send}
-        disabled={!canSend}
-        accessibilityRole="button"
-        accessibilityLabel="Send message"
-        style={({ pressed }) => [
-          styles.send,
-          { backgroundColor: canSend ? (pressed ? colors.primaryDark : colors.primary) : colors.border },
-        ]}
-      >
-        <Feather name="send" size={20} color={canSend ? colors.onPrimary : colors.textHint} />
-      </Pressable>
     </View>
   );
 }
@@ -391,16 +416,16 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#DDD6FE',
   },
-  composer: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
+  composerWrap: {
     paddingHorizontal: 12,
     paddingTop: 8,
+    gap: 8,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
+  attach: { width: 44, height: 48, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   input: {
     flex: 1,
     minHeight: 48,

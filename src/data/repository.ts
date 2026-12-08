@@ -1,6 +1,7 @@
 import type { BroadcastInput, NewComplaintInput } from '../domain/engine';
 import type {
   AppNotification,
+  AttachmentDraft,
   Broadcast,
   CategoryId,
   Complaint,
@@ -46,7 +47,8 @@ export interface Repository {
 
   // Chat
   listMessages(viewerId: string, complaintId: string): Promise<Message[]>;
-  sendMessage(actorId: string, complaintId: string, text: string): Promise<Message>;
+  /** Text may be empty when photos or videos are attached. */
+  sendMessage(actorId: string, complaintId: string, text: string, attachments?: AttachmentDraft[]): Promise<Message>;
 
   // Notifications
   listNotifications(userId: string): Promise<AppNotification[]>;
