@@ -36,6 +36,12 @@
           "imageWidth": 160
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "f8cc7756-784a-4cf6-b6ce-4b5ed020d9a6"
+      }
+    },
+    "owner": "sidd11991234"
   }
 }
