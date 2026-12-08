@@ -2,9 +2,12 @@ import Feather from '@expo/vector-icons/Feather';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { DefaultTheme, NavigationContainer, type Theme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import type { ComponentProps } from 'react';
+import { useEffect, type ComponentProps } from 'react';
 import { View } from 'react-native';
+import { onPushOpened } from '../push/push';
 import { AllComplaintsScreen } from '../screens/admin/AllComplaints';
+import { PeopleScreen } from '../screens/admin/People';
+import { ChangePasswordScreen } from '../screens/shared/ChangePassword';
 import { BroadcastDetailScreen } from '../screens/admin/BroadcastDetail';
 import { ComposeScreen } from '../screens/admin/Compose';
 import { DashboardScreen } from '../screens/admin/Dashboard';
@@ -25,7 +28,7 @@ import { ProfileScreen } from '../screens/shared/Profile';
 import { useAuth } from '../state/AuthContext';
 import { DataProvider, useData } from '../state/DataContext';
 import { colors, fonts } from '../theme';
-import type { RootStackParamList } from './types';
+import { navigationRef, type RootStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator();
@@ -103,6 +106,14 @@ function ModeratorTabs() {
 
 function SignedInStack() {
   const { user } = useAuth();
+  // Tapping a push opens that complaint.
+  useEffect(
+    () =>
+      onPushOpened((id) => {
+        if (navigationRef.isReady()) navigationRef.navigate('ComplaintThread', { id });
+      }),
+    [],
+  );
   const Tabs = user?.role === 'admin' ? AdminTabs : user?.role === 'moderator' ? ModeratorTabs : MemberTabs;
   return (
     <DataProvider>
@@ -117,6 +128,8 @@ function SignedInStack() {
         <Stack.Screen name="Compose" component={ComposeScreen} />
         <Stack.Screen name="SentHistory" component={SentHistoryScreen} />
         <Stack.Screen name="BroadcastDetail" component={BroadcastDetailScreen} />
+        <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
+        <Stack.Screen name="People" component={PeopleScreen} />
       </Stack.Navigator>
     </DataProvider>
   );
@@ -134,7 +147,7 @@ function SignedOutStack() {
 export function RootNavigator() {
   const { user } = useAuth();
   return (
-    <NavigationContainer theme={navTheme}>
+    <NavigationContainer ref={navigationRef} theme={navTheme}>
       {/* Keyed by user so switching accounts starts from a clean stack. */}
       {user ? <SignedInStack key={user.id} /> : <SignedOutStack />}
     </NavigationContainer>

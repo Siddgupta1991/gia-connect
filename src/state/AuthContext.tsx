@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { repo, SESSION_KEY, sessionStore } from '../data';
+import { repo } from '../data';
 import type { PublicUser } from '../domain/types';
 import type { RegisterInput } from '../domain/validation';
+import { registerPush, unregisterPush } from '../push/push';
 
 interface AuthValue {
   ready: boolean;
@@ -23,8 +24,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (async () => {
       try {
         await repo.init();
-        const id = await sessionStore.getItem(SESSION_KEY);
-        const u = id ? await repo.getUser(id) : null;
+        const u = await repo.currentUser();
         if (alive) setUser(u);
       } finally {
         if (alive) setReady(true);
@@ -37,26 +37,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (username: string, password: string) => {
     const u = await repo.login(username, password);
-    await sessionStore.setItem(SESSION_KEY, u.id);
     setUser(u);
   }, []);
 
   const signUp = useCallback(async (input: RegisterInput) => {
     const u = await repo.register(input);
-    await sessionStore.setItem(SESSION_KEY, u.id);
     setUser(u);
   }, []);
 
   const signOut = useCallback(async () => {
-    await sessionStore.removeItem(SESSION_KEY);
+    await unregisterPush();
+    await repo.logout();
     setUser(null);
   }, []);
 
   const resetDemo = useCallback(async () => {
     await repo.resetDemoData();
-    await sessionStore.removeItem(SESSION_KEY);
     setUser(null);
   }, []);
+
+  // Ask for push permission once someone is signed in. Failures are silent: in-app alerts still work.
+  useEffect(() => {
+    if (user) registerPush(user.id).catch(() => {});
+  }, [user]);
 
   const value = useMemo(() => ({ ready, user, signIn, signUp, signOut, resetDemo }), [ready, user, signIn, signUp, signOut, resetDemo]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

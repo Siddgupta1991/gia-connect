@@ -7,6 +7,7 @@ import type {
   Complaint,
   Message,
   PublicUser,
+  Role,
   Severity,
   Status,
 } from '../domain/types';
@@ -21,6 +22,8 @@ import type { RegisterInput } from '../domain/validation';
  * auth session instead and ignore the argument.
  */
 export interface Repository {
+  /** 'local' keeps everything on this phone (Stage 1). 'online' is the shared Supabase backend. */
+  readonly mode: 'local' | 'online';
   init(): Promise<void>;
   /** Called after any change. Returns an unsubscribe function. */
   subscribe(listener: () => void): () => void;
@@ -28,6 +31,15 @@ export interface Repository {
   // Auth and people
   login(username: string, password: string): Promise<PublicUser>;
   register(input: RegisterInput): Promise<PublicUser>;
+  /** The user signed in on this phone, if any. */
+  currentUser(): Promise<PublicUser | null>;
+  logout(): Promise<void>;
+  changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void>;
+  /** Admin only. Makes a person a member or a moderator. */
+  setRole(actorId: string, userId: string, role: Exclude<Role, 'admin'>): Promise<void>;
+  /** Phone push notifications. No-ops where push is not available. */
+  savePushToken(userId: string, token: string, platform: string): Promise<void>;
+  removePushToken(token: string): Promise<void>;
   getUser(id: string): Promise<PublicUser | null>;
   listUsers(): Promise<PublicUser[]>;
 

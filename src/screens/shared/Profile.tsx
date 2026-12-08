@@ -10,6 +10,8 @@ import { Card } from '../../components/Card';
 import { Screen } from '../../components/Layout';
 import { ConfirmDialog } from '../../components/Overlays';
 import { useToast } from '../../components/Toast';
+import { repo } from '../../data';
+import { useRootNav } from '../../navigation/types';
 import { useAuth, useMe } from '../../state/AuthContext';
 import { errorText } from '../../state/DataContext';
 import { colors, layout } from '../../theme';
@@ -33,6 +35,7 @@ export function ProfileScreen() {
   const me = useMe();
   const { signOut, resetDemo } = useAuth();
   const toast = useToast();
+  const nav = useRootNav();
   const [confirmReset, setConfirmReset] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -63,8 +66,14 @@ export function ProfileScreen() {
           <Row icon="briefcase" label="Industry" value={me.industryName} />
           <Row icon="hash" label="Plot number" value={me.plotNo} />
         </Card>
+        {me.role === 'admin' ? (
+          <Button title="People and roles" variant="secondary" icon="users" onPress={() => nav.navigate('People')} />
+        ) : null}
+        <Button title="Change password" variant="secondary" icon="key" onPress={() => nav.navigate('ChangePassword')} />
         <Button title="Log out" variant="secondary" icon="log-out" onPress={signOut} />
-        <Button title="Reset demo data" variant="text" icon="refresh-ccw" onPress={() => setConfirmReset(true)} />
+        {repo.mode === 'local' ? (
+          <Button title="Reset demo data" variant="text" icon="refresh-ccw" onPress={() => setConfirmReset(true)} />
+        ) : null}
         <View style={{ gap: 4, marginTop: 16 }}>
           <AppText variant="caption" color={colors.textHint} center>
             GIA Connect version {APP_VERSION}

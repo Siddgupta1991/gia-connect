@@ -1,4 +1,4 @@
-import { useNavigation } from '@react-navigation/native';
+import { createNavigationContainerRef, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { NewComplaintInput } from '../domain/engine';
 import type { CategoryId } from '../domain/types';
@@ -16,6 +16,8 @@ export type RootStackParamList = {
   Compose: undefined;
   SentHistory: undefined;
   BroadcastDetail: { id: string };
+  ChangePassword: undefined;
+  People: undefined;
 };
 
 export type RootScreenProps<T extends keyof RootStackParamList> = NativeStackScreenProps<RootStackParamList, T>;
@@ -23,3 +25,6 @@ export type RootScreenProps<T extends keyof RootStackParamList> = NativeStackScr
 export function useRootNav() {
   return useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 }
+
+/** Lets code outside screens (push taps) open a screen. */
+export const navigationRef = createNavigationContainerRef<RootStackParamList>();

@@ -1,7 +1,7 @@
 import { findSimilar, locationSuggestions } from '../domain/duplicates';
 import * as E from '../domain/engine';
-import type { AttachmentDraft, CategoryId, Complaint, Database, PublicUser, Severity, Status, User } from '../domain/types';
-import type { RegisterInput } from '../domain/validation';
+import type { AttachmentDraft, CategoryId, Complaint, Database, PublicUser, Role, Severity, Status, User } from '../domain/types';
+import { LIMITS, type RegisterInput } from '../domain/validation';
 import { canViewComplaint, visibleComplaints } from '../domain/visibility';
 import { passThroughMediaStore, type MediaStore } from './mediaStore';
 import type { Repository } from './repository';
@@ -15,6 +15,7 @@ export interface KeyValueStore {
 }
 
 export const DB_KEY = 'gia.db.v1';
+export const SESSION_KEY = 'gia.session.v1';
 
 export function memoryStore(): KeyValueStore {
   const map = new Map<string, string>();
@@ -45,6 +46,7 @@ export const defaultCtx: E.Ctx = {
 };
 
 export class LocalRepository implements Repository {
+  readonly mode = 'local' as const;
   private db: Database | null = null;
   private listeners = new Set<() => void>();
   private queue: Promise<unknown> = Promise.resolve();
@@ -141,12 +143,51 @@ export class LocalRepository implements Repository {
   // ---------- Auth and people ----------
 
   async login(username: string, password: string) {
-    return toPublic(E.login(this.data, username, password));
+    const u = toPublic(E.login(this.data, username, password));
+    await this.store.setItem(SESSION_KEY, u.id);
+    return u;
   }
 
   async register(input: RegisterInput) {
-    return toPublic(await this.mutate((d) => E.register(d, this.ctx, input)));
+    const u = toPublic(await this.mutate((d) => E.register(d, this.ctx, input)));
+    await this.store.setItem(SESSION_KEY, u.id);
+    return u;
   }
+
+  async currentUser() {
+    const id = await this.store.getItem(SESSION_KEY);
+    return id ? this.getUser(id) : null;
+  }
+
+  async logout() {
+    await this.store.removeItem(SESSION_KEY);
+  }
+
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    if (newPassword.length < LIMITS.passwordMin)
+      throw new E.DomainError(`Use at least ${LIMITS.passwordMin} characters`, 'newPassword');
+    await this.mutate((d) => {
+      const u = d.users.find((x) => x.id === userId);
+      if (!u || u.password !== currentPassword) throw new E.DomainError('Current password is wrong', 'currentPassword');
+      u.password = newPassword;
+    });
+  }
+
+  async setRole(actorId: string, userId: string, role: Exclude<Role, 'admin'>) {
+    await this.mutate((d) => {
+      if (d.users.find((x) => x.id === actorId)?.role !== 'admin') throw new E.DomainError('Only the admin can change roles');
+      if (actorId === userId) throw new E.DomainError('You cannot change your own role');
+      const u = d.users.find((x) => x.id === userId);
+      if (!u) throw new E.DomainError('Person not found');
+      u.role = role;
+    });
+  }
+
+  async savePushToken() {
+    // Stage 1 has no server to send pushes.
+  }
+
+  async removePushToken() {}
 
   async getUser(id: string) {
     const u = this.data.users.find((x) => x.id === id);
@@ -271,5 +312,6 @@ export class LocalRepository implements Repository {
       Object.assign(d, buildSeed());
     });
     await this.media.clear();
+    await this.store.removeItem(SESSION_KEY);
   }
 }

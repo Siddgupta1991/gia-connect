@@ -19,7 +19,7 @@ The APK is a release build **signed with the default debug key**. That is fine f
 
 ## Demo logins
 
-> **Change or remove these before real use.** They are created by `src/data/seed.ts` on first launch.
+> **These accounts exist on the shared online server. Change their passwords (Profile > Change password) or delete them before real use.**
 
 | Role | Username | Password |
 |---|---|---|
@@ -28,11 +28,9 @@ The APK is a release build **signed with the default debug key**. That is fine f
 | Moderator | `moderator` | `Moderator@123` |
 | Member | `member2`, `member3`, `member4` | `Member@123` |
 
-Profile > **Reset demo data** wipes the phone and reloads the sample data.
+### Data is shared online (Stage 2)
 
-### Important: Stage 1 data lives on each phone
-
-This version stores everything on the phone (AsyncStorage). **Two phones do not see each other's complaints, chats or notifications.** To try the full flow, log out and log in as another user on the same phone. A shared online backend is Stage 2 (see below).
+From version 1.2.0 every phone talks to one Supabase backend. Complaints, chats, photos, videos and alerts are shared between phones and update live. New members create their own account in the app. The admin can promote a member to Moderator in Profile > **People and roles**.
 
 ---
 
@@ -45,7 +43,7 @@ This version stores everything on the phone (AsyncStorage). **Two phones do not 
 - **Lifecycle**: Open > In progress > Fixed > Resolved. The complainant confirms a fix or reopens it with a reason. Admin can resolve at any time after a confirmation dialog.
 - **Chat deletion**: when a complaint is resolved, every message (text and system) is hard deleted. The complaint record stays for history and hotspots, and the thread shows "This conversation was deleted because the issue was resolved."
 - **Photos and videos**: when raising a complaint and in its chat, people can take a photo, record a video (up to 30 seconds) or pick from the gallery, up to 3 items each time. Tap a thumbnail to open it full screen. Files are copied into the app's own storage on the phone. When a complaint is resolved, the chat's photos and videos are deleted with the chat; photos added when raising the complaint stay with the record. "Reset demo data" deletes all of them.
-- **Notifications** are in app only (Alerts tab with an unread badge). Nobody is ever notified about their own action. No WhatsApp or SMS.
+- **Notifications** appear in the Alerts tab with an unread badge and, once Firebase is set up (see "Push notifications"), as phone push notifications. Tapping a push opens the complaint. Nobody is ever notified about their own action. No WhatsApp or SMS.
 
 ## Run it locally
 
@@ -62,7 +60,7 @@ Expo Go can run the app because it only uses modules bundled with Expo Go.
 ### Checks
 
 ```bash
-npm test                # unit tests (Vitest), 47 tests for the business rules
+npm test                # unit tests (Vitest): business rules, attachments and the server actions
 npx tsc --noEmit        # type check
 npx expo lint           # lint
 npx expo-doctor         # dependency and config health
@@ -138,41 +136,60 @@ src/
                           BottomSheet, ConfirmDialog, Toast, EmptyState, StatCard, Avatar, PeoplePicker
   data/
     repository.ts         the Repository interface every screen uses
-    localRepository.ts    Stage 1 implementation (AsyncStorage)
+    index.ts              picks SupabaseRepository (online) or LocalRepository (offline)
+    localRepository.ts    offline implementation (AsyncStorage)
+    supabase/             SupabaseRepository, row mappers, apiCore (server actions), serverStore
     seed.ts               demo users and sample complaints
+  push/                   push registration (expo-notifications)
   domain/                 pure business rules, no React Native imports
     types.ts categories.ts visibility.ts lifecycle.ts hotspots.ts
     duplicates.ts notifications.ts validation.ts engine.ts
   state/                  AuthContext, DataContext (subscribes to the repository)
   theme/                  colours, typography, spacing
-__tests__/                Vitest unit tests for the domain and repository
+__tests__/                Vitest unit tests for the domain, repository and server actions
+supabase/
+  migrations/             database schema, Row Level Security, storage bucket and policies
+  functions-src/api/      source of the "api" Edge Function
+  functions/api/index.js  generated bundle that is deployed (npm run build:functions)
+scripts/smoke-online.mjs  end to end checks against the live backend
 ```
 
-## Stage 2 plan: shared backend (not built yet)
+## Stage 2: shared backend (Supabase)
 
-The screens only talk to the `Repository` interface (`src/data/repository.ts`). Stage 2 adds a `SupabaseRepository` with the same methods and swaps one line in `src/data/index.ts`.
+Project `gia-connect` (ref `ejehwmzmhbckasuwlgvo`, region Mumbai `ap-south-1`, free plan). The app's URL and publishable key are in `src/data/supabase/config.ts`. The publishable key is meant to be public; all protection comes from the database rules below. **Never put the service role key or database password in the app or in git.**
 
-**Planned tables (Postgres on Supabase)**
+**How it fits together**
 
-| Table | Columns |
-|---|---|
-| `profiles` | `id` (= `auth.users.id`), `username`, `name`, `mobile`, `industry_name`, `plot_no`, `role` (`member` / `moderator` / `admin`), `created_at` |
-| `complaints` | `id`, `number` (sequence from 101), `category`, `sub_category`, `location`, `location_key`, `description`, `severity`, `status`, `created_by`, `created_at`, `updated_at`, `resolved_at`, `resolved_by`, `chat_deleted` |
-| `complaint_participants` | `complaint_id`, `user_id`, `kind` (`creator` / `added` / `joined`), `added_by`, `created_at` |
-| `messages` | `id`, `complaint_id`, `sender_id` (null for system), `kind`, `text`, `created_at` |
-| `attachments` | `id`, `complaint_id`, `message_id` (null when added while raising), `kind` (`image` / `video`), `storage_path`, `width`, `height`, `duration_ms`, `created_at` |
-| `notifications` | `id`, `to_user_id`, `kind`, `title`, `body`, `complaint_id`, `broadcast_id`, `created_at`, `read_at` |
-| `broadcasts` | `id`, `sent_by`, `title`, `body`, `audience`, `complaint_id`, `created_at` |
-| `broadcast_recipients` | `broadcast_id`, `user_id` |
-| `push_tokens` | `user_id`, `expo_push_token`, `platform`, `updated_at` |
+- **Reads**: the app reads tables directly. Postgres Row Level Security applies the visibility rule: a complaint (and its messages) is readable only by its creator, people added or joined, and admins. Notifications are readable only by their recipient.
+- **Writes**: clients cannot insert, update or delete any table. Every action (raise, join, add people, severity, status, chat, resolve, broadcasts, roles) goes to one Edge Function, `api`, which checks the signed in user and runs the **same rule engine** as the app (`src/domain`). So the server enforces exactly the rules the tests cover.
+- **Sign in**: username and password. Each username maps to a hidden email `<username>@users.gia-connect.app` in Supabase Auth; passwords are hashed by Supabase. Members create accounts in the app.
+- **Media**: a private Storage bucket `media` (50 MB per file). Phones upload to `uploads/<their user id>/`; the function only accepts paths in the sender's own folder. Viewers get signed links valid for 6 hours, and only for complaints they can see. Resolving deletes the chat's files.
+- **Live updates**: Supabase Realtime on complaints, messages and notifications refreshes open screens.
+- **Offline mode**: set `EXPO_PUBLIC_SUPABASE_URL=local` and `EXPO_PUBLIC_SUPABASE_KEY=local` to run the old on-phone version (handy for demos without internet). Profile > Reset demo data only exists in offline mode.
 
-**Security**: Row Level Security mirrors `visibility.ts`. A complaint row is readable when the user is an admin or has a row in `complaint_participants`. Messages follow their complaint. Role changes and status moves go through Postgres functions (RPC) that call the same rules as `lifecycle.ts`, so a client cannot skip them. Resolving runs in one transaction that deletes the messages and sets `chat_deleted`.
+**Changing the backend**
 
-**Media**: photos and videos go to a private Supabase Storage bucket under `complaints/<complaint_id>/`. Storage policies use the same visibility check, and the app shows them through short lived signed URLs. Resolving also deletes the chat's files from the bucket. In Stage 1, `LocalRepository` copies files with `src/data/deviceMediaStore.ts`; Stage 2 swaps that for an upload.
+```bash
+# database: add a new file in supabase/migrations/ and apply it (Supabase dashboard SQL editor or `npx supabase db push`)
+npm run build:functions                       # bundles supabase/functions-src into supabase/functions/api/index.js
+npx supabase functions deploy api --no-verify-jwt --project-ref ejehwmzmhbckasuwlgvo
+node scripts/smoke-online.mjs                 # end to end checks against the live server (uses the demo accounts)
+```
 
-**Push notifications**: register with `expo-notifications`, save the Expo push token in `push_tokens`, and send pushes from a Supabase Edge Function triggered on insert into `notifications` using the Expo Push API. Android delivery goes through Firebase Cloud Messaging, so an FCM project and `google-services.json` (kept out of git, added as an EAS secret) are needed. iOS needs an APNs key in the Expo account.
+The function checks the user's token itself, which is why it is deployed with `--no-verify-jwt`.
 
-**Other Stage 2 items**: real authentication (Supabase Auth with phone OTP, no plain text passwords), admin screen to promote a user to Moderator, Realtime subscriptions for live chat.
+**Push notifications (one time setup, needed for Android pushes)**
+
+The app registers for push and the server sends through the Expo push service, but Android delivery needs Firebase:
+
+1. Create a Firebase project, add an Android app with package `com.intalliatech24.giaconnect`, download `google-services.json`.
+2. Do **not** commit it. Add it as an EAS file environment variable (`npx eas-cli@latest env:create --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json`) or, for GitHub Actions, as a base64 repository secret written to disk before `expo prebuild`; then set `android.googleServicesFile` in `app.json` (or `app.config.js` reading the env var).
+3. In Firebase > Project settings > Service accounts, create a key and upload it in Expo: `npx eas-cli@latest credentials` > Android > FCM V1 service account key. Keep the key file out of git.
+4. iOS pushes need an Apple Developer account; EAS sets up the APNs key during the iOS build.
+
+Until then, everything else works and alerts still appear in the Alerts tab.
+
+**Known limits on the free plan**: the project pauses after a week without activity (open the Supabase dashboard to restore it); leaked password protection needs the Pro plan.
 
 ## Decisions made on your behalf
 
