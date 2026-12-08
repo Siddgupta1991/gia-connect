@@ -15,6 +15,7 @@ import type {
   CategoryId,
   Complaint,
   Database,
+  GeoPoint,
   Message,
   Severity,
   Status,
@@ -24,6 +25,7 @@ import {
   LIMITS,
   validateAttachments,
   validateDescription,
+  validateGeo,
   validateLocation,
   validateRegister,
   type RegisterInput,
@@ -118,6 +120,7 @@ export interface NewComplaintInput {
   location: string;
   description: string;
   attachments?: AttachmentDraft[];
+  geo?: GeoPoint | null;
 }
 
 export function validateAttachmentsOrThrow(drafts: AttachmentDraft[]) {
@@ -159,6 +162,15 @@ export function createComplaint(db: Database, ctx: Ctx, actorId: string, input: 
   const descErr = validateDescription(input.description);
   if (descErr) throw new DomainError(descErr, 'description');
   const attachments = toAttachments(ctx, input.attachments);
+  const geoErr = validateGeo(input.geo);
+  if (geoErr) throw new DomainError(geoErr, 'geo');
+  const geo: GeoPoint | null = input.geo
+    ? {
+        lat: Math.round(input.geo.lat * 1e6) / 1e6,
+        lng: Math.round(input.geo.lng * 1e6) / 1e6,
+        accuracyM: input.geo.accuracyM === null ? null : Math.round(input.geo.accuracyM),
+      }
+    : null;
 
   const now = ctx.now();
   const c: Complaint = {
@@ -180,6 +192,7 @@ export function createComplaint(db: Database, ctx: Ctx, actorId: string, input: 
     resolvedBy: null,
     chatDeleted: false,
     attachments,
+    geo,
   };
   db.complaints.push(c);
   systemMessage(db, ctx, c.id, `${actor.name} raised this complaint`);

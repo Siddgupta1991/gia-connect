@@ -31,6 +31,14 @@ export interface Attachment {
 /** What the picker hands over before the attachment is saved. */
 export type AttachmentDraft = Omit<Attachment, 'id'>;
 
+/** A GPS point captured on the phone when raising a complaint. */
+export interface GeoPoint {
+  lat: number;
+  lng: number;
+  /** Radius of uncertainty in metres, when the phone reports it. */
+  accuracyM: number | null;
+}
+
 export interface Complaint {
   id: string;
   number: number; // human friendly, shown as #101
@@ -51,6 +59,8 @@ export interface Complaint {
   chatDeleted: boolean;
   /** Photos and videos added when raising. Optional so data saved before this field still loads. */
   attachments?: Attachment[];
+  /** Exact spot, when the member shared GPS. Optional: older complaints and members who skip it have none. */
+  geo?: GeoPoint | null;
 }
 
 export interface Message {

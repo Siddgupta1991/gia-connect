@@ -49,6 +49,18 @@ export function validateRegister(input: RegisterInput): RegisterErrors {
   return e;
 }
 
+/** Returns an error message, or null when the point is a real coordinate. */
+export function validateGeo(g: { lat: unknown; lng: unknown; accuracyM: unknown } | null | undefined): string | null {
+  if (g == null) return null;
+  const { lat, lng, accuracyM } = g;
+  if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng))
+    return 'The GPS location could not be read';
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return 'The GPS location could not be read';
+  if (accuracyM !== null && (typeof accuracyM !== 'number' || !Number.isFinite(accuracyM) || accuracyM < 0))
+    return 'The GPS location could not be read';
+  return null;
+}
+
 export function validateLocation(location: string): string | null {
   const t = location.trim();
   if (!t) return 'Tell us where the problem is';

@@ -121,6 +121,18 @@ describe('server rules match the app', () => {
     expect(r.notifications.map((n) => n.toUserId)).toEqual([id('admin')]);
   });
 
+  it('keeps GPS for people in the complaint but hides it in "similar reports"', async () => {
+    const geo = { lat: 23.2541, lng: 77.4512, accuracyM: 9 };
+    const r = await run('createComplaint', id('member2'), {
+      input: { category: 'water', subCategory: 'Pipe leakage', location: 'Plot 77 gate', description: 'Pipe burst near the gate', attachments: [], geo },
+    });
+    expect((r.data as Complaint).geo).toEqual(geo);
+    const similar = await run('findSimilar', id('member3'), { category: 'water', location: 'Plot 77 gate' });
+    const list = similar.data as Complaint[];
+    expect(list).toHaveLength(1);
+    expect(list[0].geo).toBeNull();
+  });
+
   it('a moderator cannot act on a complaint they are not part of', async () => {
     const c102 = srv.s.complaints.find((c) => c.number === 102)!;
     await expect(run('changeStatus', id('moderator'), { complaintId: c102.id, to: 'in_progress' })).rejects.toThrow(/not found/);

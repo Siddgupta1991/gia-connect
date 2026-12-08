@@ -25,6 +25,7 @@ import { useRootNav, type RootScreenProps } from '../../navigation/types';
 import { useMe } from '../../state/AuthContext';
 import { errorText, useComplaint, useData, useMessages } from '../../state/DataContext';
 import { colors, fonts, layout, MAX_FONT_SCALE } from '../../theme';
+import { accuracyText, openInMaps } from '../../utils/maps';
 import { formatDate, formatDateTime } from '../../utils/time';
 import { AddPeopleSheet, SeverityStatusSheet } from './ThreadSheets';
 
@@ -139,6 +140,20 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
               {c.location}
             </AppText>
           </View>
+          {c.geo ? (
+            <Pressable
+              onPress={() => c.geo && openInMaps(c.geo).catch(() => toast('Could not open maps', 'error'))}
+              accessibilityRole="link"
+              accessibilityLabel="Open the exact spot in Maps"
+              hitSlop={8}
+              style={styles.mapLink}
+            >
+              <Feather name="navigation" size={14} color={colors.primary} />
+              <AppText variant="label" color={colors.primary}>
+                Open in Maps{c.geo.accuracyM != null ? ` (GPS ${accuracyText(c.geo)})` : ''}
+              </AppText>
+            </Pressable>
+          ) : null}
         </View>
       </View>
       <Card style={{ padding: 14, gap: 12 }}>
@@ -399,6 +414,7 @@ const styles = StyleSheet.create({
   headerBlock: { paddingHorizontal: layout.screenPadding, paddingTop: 4, paddingBottom: 12, gap: 14 },
   catRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   locRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  mapLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, minHeight: 32, alignSelf: 'flex-start' },
   avatars: { flexDirection: 'row', alignItems: 'center' },
   deleted: {
     flexDirection: 'row',

@@ -70,11 +70,20 @@ const up = await member.c.storage.from('media').upload(path, png, { contentType:
 ok(!up.error, `member uploads a photo ${up.error?.message ?? ''}`);
 const other = await member.c.storage.from('media').upload(`uploads/${(await admin.c.auth.getUser()).data.user.id}/x.png`, png, { contentType: 'image/png' });
 ok(!!other.error, "member cannot upload into someone else's folder");
+const badGeo = await member.call('createComplaint', {
+  input: { category: 'other', subCategory: 'General issue', location: 'Smoke test lane', description: 'Automated end to end check', attachments: [], geo: { lat: 123, lng: 77, accuracyM: null } },
+});
+ok(/GPS/.test(badGeo.error ?? ''), 'an impossible GPS point is refused');
+const geo = { lat: 23.2541, lng: 77.4512, accuracyM: 9 };
 const created = await member.call('createComplaint', {
-  input: { category: 'other', subCategory: 'General issue', location: 'Smoke test lane', description: 'Automated end to end check', attachments: [{ kind: 'image', uri: path, width: 1, height: 1, durationMs: null }] },
+  input: { category: 'other', subCategory: 'General issue', location: 'Smoke test lane', description: 'Automated end to end check', attachments: [{ kind: 'image', uri: path, width: 1, height: 1, durationMs: null }], geo },
 });
 ok(created.data?.number >= 107, `complaint raised as #${created.data?.number} ${created.error ?? ''}`);
 const cid = created.data.id;
+const stored = (await admin.c.from('complaints').select('geo').eq('id', cid)).data[0]?.geo;
+ok(JSON.stringify(stored) === JSON.stringify(geo), 'GPS point is stored and readable by the admin');
+const similar = await member2.call('findSimilar', { category: 'other', location: 'Smoke test lane' });
+ok(similar.data?.length >= 1 && similar.data.every((c) => c.geo === null), 'similar reports do not reveal the GPS point');
 const stolen = await member.call('sendMessage', { complaintId: cid, text: '', attachments: [{ kind: 'image', uri: 'uploads/someone/else.png', width: 1, height: 1, durationMs: null }] });
 ok(/could not be found/.test(stolen.error ?? ''), 'attaching files from another folder is refused');
 

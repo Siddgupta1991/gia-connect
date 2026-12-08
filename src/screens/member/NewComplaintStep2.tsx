@@ -1,6 +1,6 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../../components/AppText';
 import { AttachSheet, DraftStrip } from '../../components/Attachments';
@@ -14,12 +14,14 @@ import { useToast } from '../../components/Toast';
 import { repo } from '../../data';
 import { getCategory } from '../../domain/categories';
 import { complaintNo } from '../../domain/labels';
-import type { AttachmentDraft } from '../../domain/types';
+import type { AttachmentDraft, GeoPoint } from '../../domain/types';
 import { LIMITS, validateDescription, validateLocation } from '../../domain/validation';
+import { getCurrentPoint, LocationError } from '../../media/currentLocation';
 import type { RootScreenProps } from '../../navigation/types';
 import { useMe } from '../../state/AuthContext';
 import { errorText } from '../../state/DataContext';
 import { colors, layout } from '../../theme';
+import { accuracyText, openInMaps } from '../../utils/maps';
 
 export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'NewComplaintStep2'>) {
   const { category, subCategory } = route.params;
@@ -34,6 +36,20 @@ export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'
   const [media, setMedia] = useState<AttachmentDraft[]>([]);
   const [attachOpen, setAttachOpen] = useState(false);
   const remaining = LIMITS.attachmentsMax - media.length;
+  const [geo, setGeo] = useState<GeoPoint | null>(null);
+  const [locating, setLocating] = useState(false);
+
+  const pinLocation = async () => {
+    if (locating) return;
+    setLocating(true);
+    try {
+      setGeo(await getCurrentPoint());
+    } catch (e) {
+      toast(e instanceof LocationError ? e.message : 'Could not find your location. Try again.', 'error');
+    } finally {
+      setLocating(false);
+    }
+  };
 
   useEffect(() => {
     repo.locationSuggestions().then(setSuggestions);
@@ -47,7 +63,7 @@ export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'
     setTouched({ location: true, description: true });
     if (!ready || loading) return;
     setLoading(true);
-    const draft = { category, subCategory, location, description, attachments: media };
+    const draft = { category, subCategory, location, description, attachments: media, geo };
     try {
       const similar = await repo.findSimilar(me.id, category, location);
       if (similar.length > 0) {
@@ -97,6 +113,42 @@ export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'
               ))}
             </View>
           ) : null}
+          {geo ? (
+            <View style={styles.geoBox}>
+              <Feather name="crosshair" size={18} color={colors.primary} />
+              <View style={{ flex: 1 }}>
+                <AppText variant="bodyStrong">GPS location added</AppText>
+                <AppText variant="caption" color={colors.textSecondary}>
+                  {[accuracyText(geo), 'shared with the people handling this complaint'].filter(Boolean).join(', ')}
+                </AppText>
+              </View>
+              <Button title="View" variant="text" compact onPress={() => openInMaps(geo).catch(() => undefined)} />
+              <Pressable
+                onPress={() => setGeo(null)}
+                accessibilityRole="button"
+                accessibilityLabel="Remove GPS location"
+                hitSlop={10}
+                style={styles.geoRemove}
+              >
+                <Feather name="x" size={18} color={colors.textSecondary} />
+              </Pressable>
+            </View>
+          ) : (
+            <View style={{ gap: 4 }}>
+              <Button
+                title={locating ? 'Finding your location…' : 'Use my current location'}
+                icon="crosshair"
+                variant="secondary"
+                compact
+                loading={locating}
+                style={{ alignSelf: 'flex-start' }}
+                onPress={pinLocation}
+              />
+              <AppText variant="caption" color={colors.textSecondary}>
+                Optional. Tap it when you are at the spot so the team can find it on the map.
+              </AppText>
+            </View>
+          )}
 
           <TextField
             label="Describe the problem"
@@ -162,6 +214,19 @@ const styles = StyleSheet.create({
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: -4, marginBottom: 4 },
   note: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  geoBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 8,
+    paddingLeft: 12,
+    paddingRight: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  geoRemove: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   footer: {
     paddingHorizontal: layout.screenPadding,
     paddingTop: 12,

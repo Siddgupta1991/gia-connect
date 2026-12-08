@@ -2,7 +2,7 @@
  * Database rows (snake_case) and conversion to and from the domain types.
  * Shared by the app (SupabaseRepository) and the `api` Edge Function, so both read the data the same way.
  */
-import type { AppNotification, Attachment, Broadcast, Complaint, Message, PublicUser, User } from '../../domain/types';
+import type { AppNotification, Attachment, Broadcast, Complaint, GeoPoint, Message, PublicUser, User } from '../../domain/types';
 
 export interface ProfileRow {
   id: string;
@@ -34,6 +34,7 @@ export interface ComplaintRow {
   resolved_by: string | null;
   chat_deleted: boolean;
   attachments: Attachment[];
+  geo: GeoPoint | null;
 }
 
 export interface MessageRow {
@@ -114,6 +115,7 @@ export const toComplaint = (r: ComplaintRow): Complaint => ({
   resolvedBy: r.resolved_by,
   chatDeleted: r.chat_deleted,
   attachments: r.attachments ?? [],
+  geo: r.geo ?? null,
 });
 
 export const fromComplaint = (c: Complaint): ComplaintRow => ({
@@ -135,6 +137,7 @@ export const fromComplaint = (c: Complaint): ComplaintRow => ({
   resolved_by: c.resolvedBy,
   chat_deleted: c.chatDeleted,
   attachments: c.attachments ?? [],
+  geo: c.geo ?? null,
 });
 
 export const toMessage = (r: MessageRow): Message => {

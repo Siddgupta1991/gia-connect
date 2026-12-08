@@ -3,7 +3,12 @@
 import { build } from 'esbuild';
 import { readdirSync } from 'node:fs';
 
-for (const name of readdirSync('supabase/functions-src')) {
+// Every folder is one function; loose files (shared type declarations) are skipped.
+const names = readdirSync('supabase/functions-src', { withFileTypes: true })
+  .filter((d) => d.isDirectory())
+  .map((d) => d.name);
+
+for (const name of names) {
   await build({
     entryPoints: [`supabase/functions-src/${name}/index.ts`],
     outfile: `supabase/functions/${name}/index.js`,

@@ -193,7 +193,7 @@ export async function runAction(
     const all = await store.allComplaints();
     const list = findSimilar(all, str(p, 'category') as CategoryId, str(p, 'location'))
       .filter((c) => c.createdBy !== actorId && !c.joinedByIds.includes(actorId))
-      .map((c) => ({ ...c, attachments: [] })); // not part of it yet, so no media
+      .map((c) => ({ ...c, attachments: [], geo: null })); // not part of it yet, so no media or exact spot
     return { data: list, notifications: [] };
   }
   if (action === 'locationSuggestions') {

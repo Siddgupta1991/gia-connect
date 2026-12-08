@@ -306,6 +306,16 @@ function validateRegister(input) {
     e.password = `Use at least ${LIMITS.passwordMin} characters`;
   return e;
 }
+function validateGeo(g) {
+  if (g == null) return null;
+  const { lat, lng, accuracyM } = g;
+  if (typeof lat !== "number" || typeof lng !== "number" || !Number.isFinite(lat) || !Number.isFinite(lng))
+    return "The GPS location could not be read";
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return "The GPS location could not be read";
+  if (accuracyM !== null && (typeof accuracyM !== "number" || !Number.isFinite(accuracyM) || accuracyM < 0))
+    return "The GPS location could not be read";
+  return null;
+}
 function validateLocation(location) {
   const t = location.trim();
   if (!t) return "Tell us where the problem is";
@@ -404,6 +414,13 @@ function createComplaint(db, ctx2, actorId, input) {
   const descErr = validateDescription(input.description);
   if (descErr) throw new DomainError(descErr, "description");
   const attachments = toAttachments(ctx2, input.attachments);
+  const geoErr = validateGeo(input.geo);
+  if (geoErr) throw new DomainError(geoErr, "geo");
+  const geo = input.geo ? {
+    lat: Math.round(input.geo.lat * 1e6) / 1e6,
+    lng: Math.round(input.geo.lng * 1e6) / 1e6,
+    accuracyM: input.geo.accuracyM === null ? null : Math.round(input.geo.accuracyM)
+  } : null;
   const now = ctx2.now();
   const c = {
     id: ctx2.id(),
@@ -423,7 +440,8 @@ function createComplaint(db, ctx2, actorId, input) {
     resolvedAt: null,
     resolvedBy: null,
     chatDeleted: false,
-    attachments
+    attachments,
+    geo
   };
   db.complaints.push(c);
   systemMessage(db, ctx2, c.id, `${actor.name} raised this complaint`);
@@ -845,7 +863,7 @@ async function runAction(store2, ctx2, action, actorId, p, opts = {}) {
   if (!actorId) throw new ApiError("Please sign in again", 401);
   if (action === "findSimilar") {
     const all = await store2.allComplaints();
-    const list = findSimilar(all, str(p, "category"), str(p, "location")).filter((c) => c.createdBy !== actorId && !c.joinedByIds.includes(actorId)).map((c) => ({ ...c, attachments: [] }));
+    const list = findSimilar(all, str(p, "category"), str(p, "location")).filter((c) => c.createdBy !== actorId && !c.joinedByIds.includes(actorId)).map((c) => ({ ...c, attachments: [], geo: null }));
     return { data: list, notifications: [] };
   }
   if (action === "locationSuggestions") {
@@ -1078,7 +1096,8 @@ var toComplaint = (r) => ({
   resolvedAt: isoOrNull(r.resolved_at),
   resolvedBy: r.resolved_by,
   chatDeleted: r.chat_deleted,
-  attachments: r.attachments ?? []
+  attachments: r.attachments ?? [],
+  geo: r.geo ?? null
 });
 var fromComplaint = (c) => ({
   id: c.id,
@@ -1098,7 +1117,8 @@ var fromComplaint = (c) => ({
   resolved_at: c.resolvedAt,
   resolved_by: c.resolvedBy,
   chat_deleted: c.chatDeleted,
-  attachments: c.attachments ?? []
+  attachments: c.attachments ?? [],
+  geo: c.geo ?? null
 });
 var toMessage = (r) => {
   const m = {
