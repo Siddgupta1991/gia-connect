@@ -1,4 +1,5 @@
 import { createClient, FunctionsHttpError, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
+import { AppState, type AppStateStatus } from 'react-native';
 import type { BroadcastInput, NewComplaintInput } from '../../domain/engine';
 import { DomainError } from '../../domain/engine';
 import type {
@@ -65,11 +66,32 @@ export class SupabaseRepository implements Repository {
   private channel: RealtimeChannel | null = null;
   private emitTimer: ReturnType<typeof setTimeout> | null = null;
   private signed = new Map<string, { url: string; expires: number }>();
+  /** Signed in, so live updates are wanted whenever the app is on screen. */
+  private wantLive = false;
+  private onScreen = AppState.currentState !== 'background';
 
   constructor(url: string, key: string, storage: KeyValueStore) {
     this.client = createClient(url, key, {
       auth: { storage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
     });
+    // Free the live connection while the app is in the background (the plan allows 200 at once),
+    // and reconnect and refresh as soon as the member comes back. Pushes still arrive meanwhile.
+    AppState.addEventListener('change', (s) => this.onAppState(s));
+  }
+
+  private onAppState(state: AppStateStatus) {
+    if (state === 'active' && !this.onScreen) {
+      this.onScreen = true;
+      this.client.auth.startAutoRefresh();
+      if (this.wantLive) {
+        this.openChannel();
+        this.emit(); // catch up on anything that changed while away
+      }
+    } else if (state === 'background' && this.onScreen) {
+      this.onScreen = false;
+      this.client.auth.stopAutoRefresh();
+      void this.closeChannel();
+    }
   }
 
   async init() {
@@ -98,6 +120,21 @@ export class SupabaseRepository implements Repository {
   }
 
   private startRealtime() {
+    this.wantLive = true;
+    if (this.onScreen) this.openChannel();
+  }
+
+  private async stopRealtime() {
+    this.wantLive = false;
+    await this.closeChannel();
+  }
+
+  /** Whether a live connection is open now. For tests and diagnostics. */
+  get liveConnected() {
+    return this.channel !== null;
+  }
+
+  private openChannel() {
     if (this.channel) return;
     this.channel = this.client
       .channel('gia-changes')
@@ -107,9 +144,12 @@ export class SupabaseRepository implements Repository {
       .subscribe();
   }
 
-  private async stopRealtime() {
-    if (this.channel) await this.client.removeChannel(this.channel);
+  private async closeChannel() {
+    const ch = this.channel;
     this.channel = null;
+    if (ch) await this.client.removeChannel(ch).catch(() => undefined);
+    // removeChannel closes the socket once no channels are left, but not if unsubscribing failed (offline).
+    if (this.client.getChannels().length === 0) void this.client.realtime.disconnect();
   }
 
   /** Calls the api function. Server rule errors come back as readable messages. */

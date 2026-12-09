@@ -16,3 +16,6 @@ export const repo: Repository =
   SUPABASE_URL && SUPABASE_KEY
     ? new SupabaseRepository(SUPABASE_URL, SUPABASE_KEY, asyncStore)
     : new LocalRepository(asyncStore, defaultCtx, deviceMediaStore);
+
+// Development builds only: lets the browser console inspect the repository (for example `__giaRepo.liveConnected`).
+if (__DEV__) (globalThis as { __giaRepo?: Repository }).__giaRepo = repo;
