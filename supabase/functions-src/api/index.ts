@@ -23,7 +23,13 @@ const json = (body: unknown, status = 200) =>
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
-const store = serverStore(admin);
+const env = (k: string) => Deno.env.get(k) ?? '';
+// Media goes to Cloudflare R2 once all four R2 secrets are set on the function; until then, Supabase Storage.
+const r2 =
+  env('R2_ACCOUNT_ID') && env('R2_ACCESS_KEY_ID') && env('R2_SECRET_ACCESS_KEY') && env('R2_BUCKET')
+    ? { accountId: env('R2_ACCOUNT_ID'), accessKeyId: env('R2_ACCESS_KEY_ID'), secretAccessKey: env('R2_SECRET_ACCESS_KEY'), bucket: env('R2_BUCKET') }
+    : null;
+const store = serverStore(admin, { r2 });
 const ctx = { now: () => new Date().toISOString(), id: () => crypto.randomUUID() };
 
 Deno.serve(async (req) => {

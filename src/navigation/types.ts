@@ -6,6 +6,12 @@ import type { CategoryId } from '../domain/types';
 export type RootStackParamList = {
   Login: undefined;
   CreateAccount: undefined;
+  ForgotPassword: { email?: string };
+  Privacy: undefined;
+  Directory: undefined;
+  Person: { id: string };
+  EditProfile: undefined;
+  DeleteAccount: undefined;
   Main: undefined;
   NewComplaintStep1: undefined;
   NewComplaintStep2: { category: CategoryId; subCategory: string };

@@ -1,14 +1,57 @@
 export type Role = 'member' | 'moderator' | 'admin';
 
+/** Where an account stands. Only "approved" accounts can use the app. */
+export type AccountStatus = 'pending' | 'approved' | 'rejected' | 'suspended' | 'deleted';
+
+export type Designation = 'owner' | 'manager' | 'staff';
+
 export interface User {
   id: string;
-  username: string;
-  password: string; // plain text only in Stage 1 demo data
+  email: string;
+  password: string; // only used by the offline demo; the online backend never stores it here
   name: string;
+  /** Contact details. Empty when the viewer is not allowed to see them (online mode). */
   mobile: string;
-  industryName: string;
+  address: string;
+  membershipNo: string;
+  industryName: string; // company name
+  designation: Designation;
   plotNo: string;
+  /** Profile photo: a storage path online, a file uri offline. */
+  photoUri: string | null;
   role: Role;
+  status: AccountStatus;
+  /** Set after the admin gives a temporary password; the person must choose a new one. */
+  mustChangePassword: boolean;
+  /** A company or membership number change waiting for the admin. */
+  pendingIndustryName: string | null;
+  pendingMembershipNo: string | null;
+  createdAt: string;
+  approvedAt: string | null;
+  approvedBy: string | null;
+}
+
+export type AccountEventKind =
+  | 'registered'
+  | 'approved'
+  | 'rejected'
+  | 'suspended'
+  | 'reactivated'
+  | 'role_changed'
+  | 'admin_handover'
+  | 'password_reset_by_admin'
+  | 'profile_change_requested'
+  | 'profile_change_approved'
+  | 'profile_change_rejected'
+  | 'deleted';
+
+/** History of decisions about an account, shown to the admin. */
+export interface AccountEvent {
+  id: string;
+  userId: string;
+  kind: AccountEventKind;
+  detail: string;
+  actorId: string | null;
   createdAt: string;
 }
 
@@ -78,6 +121,7 @@ export type NotificationKind =
   | 'added_to_complaint'
   | 'status_changed'
   | 'new_message'
+  | 'account'
   | 'custom';
 
 export interface AppNotification {
@@ -113,6 +157,7 @@ export interface Database {
   messages: Message[];
   notifications: AppNotification[];
   broadcasts: Broadcast[];
+  accountEvents: AccountEvent[];
   nextComplaintNumber: number;
 }
 

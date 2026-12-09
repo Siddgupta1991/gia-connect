@@ -1,9 +1,9 @@
 import { getCategory } from './categories';
 import { complaintNo, STATUS_LABEL } from './labels';
 import type { AppNotification, Audience, Complaint, NotificationKind, Status, User } from './types';
-import { threadMemberIds, unique } from './visibility';
+import { isActive, threadMemberIds, unique } from './visibility';
 
-type Person = Pick<User, 'id' | 'role' | 'name'>;
+type Person = Pick<User, 'id' | 'role' | 'name'> & { status?: User['status'] };
 
 export interface NotificationDraft {
   toUserIds: string[];
@@ -15,7 +15,7 @@ export interface NotificationDraft {
 }
 
 function adminIds(users: Person[]): string[] {
-  return users.filter((u) => u.role === 'admin').map((u) => u.id);
+  return users.filter((u) => u.role === 'admin' && isActive(u)).map((u) => u.id);
 }
 
 /** Removes the actor and duplicates. Nobody is ever notified about their own action. */
@@ -130,7 +130,9 @@ export function resolveAudience(params: {
   selectedIds?: string[];
   complaintId?: string | null;
 }): string[] {
-  const { users, complaints, audience, senderId } = params;
+  const { complaints, audience, senderId } = params;
+  // Only approved accounts receive notices.
+  const users = params.users.filter(isActive);
   let ids: string[];
   switch (audience) {
     case 'everyone':
@@ -179,4 +181,59 @@ export function materialise(
     }
   }
   return out;
+}
+
+// ---------- Accounts ----------
+
+export function memberRequest(users: Person[], person: Pick<User, 'id' | 'name' | 'industryName' | 'plotNo'>): NotificationDraft {
+  return {
+    toUserIds: excludeActor(adminIds(users), person.id),
+    kind: 'account',
+    title: 'New member request',
+    body: `${person.name}, ${person.industryName}, Plot ${person.plotNo} is waiting for approval`,
+    complaintId: null,
+  };
+}
+
+export function accountApproved(userId: string): NotificationDraft {
+  return {
+    toUserIds: [userId],
+    kind: 'account',
+    title: 'Welcome to GIA Connect',
+    body: 'Your account is approved. You can now raise and track complaints.',
+    complaintId: null,
+  };
+}
+
+export function profileChangeRequest(users: Person[], person: Pick<User, 'id' | 'name'>): NotificationDraft {
+  return {
+    toUserIds: excludeActor(adminIds(users), person.id),
+    kind: 'account',
+    title: 'Profile change to approve',
+    body: `${person.name} changed their company or membership number`,
+    complaintId: null,
+  };
+}
+
+export function profileChangeDecided(userId: string, approved: boolean): NotificationDraft {
+  return {
+    toUserIds: [userId],
+    kind: 'account',
+    title: approved ? 'Profile change approved' : 'Profile change not approved',
+    body: approved
+      ? 'Your new company or membership number is now on your profile.'
+      : 'The admin did not approve your company or membership number change. Contact the GIA office for help.',
+    complaintId: null,
+  };
+}
+
+export function roleChanged(userId: string, role: User['role']): NotificationDraft {
+  const label = role === 'admin' ? 'an Admin' : role === 'moderator' ? 'a Moderator' : 'a Member';
+  return {
+    toUserIds: [userId],
+    kind: 'account',
+    title: 'Your role changed',
+    body: `You are now ${label} in GIA Connect.`,
+    complaintId: null,
+  };
 }

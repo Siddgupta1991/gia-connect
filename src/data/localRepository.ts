@@ -1,8 +1,9 @@
+import * as A from '../domain/accounts';
 import { findSimilar, locationSuggestions } from '../domain/duplicates';
 import * as E from '../domain/engine';
 import type { AttachmentDraft, CategoryId, Complaint, Database, PublicUser, Role, Severity, Status, User } from '../domain/types';
-import { LIMITS, type RegisterInput } from '../domain/validation';
-import { canViewComplaint, visibleComplaints } from '../domain/visibility';
+import { validatePassword, type RegisterInput } from '../domain/validation';
+import { canViewComplaint, personForViewer, visibleComplaints } from '../domain/visibility';
 import { passThroughMediaStore, type MediaStore } from './mediaStore';
 import type { Repository } from './repository';
 import { buildSeed, DB_VERSION } from './seed';
@@ -140,23 +141,30 @@ export class LocalRepository implements Repository {
     return u;
   }
 
-  // ---------- Auth and people ----------
+  // ---------- Sign in and own account ----------
 
-  async login(username: string, password: string) {
-    const u = toPublic(E.login(this.data, username, password));
+  async login(email: string, password: string) {
+    const u = toPublic(A.login(this.data, email, password));
     await this.store.setItem(SESSION_KEY, u.id);
     return u;
   }
 
   async register(input: RegisterInput) {
-    const u = toPublic(await this.mutate((d) => E.register(d, this.ctx, input)));
-    await this.store.setItem(SESSION_KEY, u.id);
-    return u;
+    const [photo] = input.photoUri ? await this.keepAll([{ kind: 'image', uri: input.photoUri, width: 0, height: 0, durationMs: null }]) : [];
+    try {
+      const u = toPublic(await this.mutate((d) => A.register(d, this.ctx, { ...input, photoUri: photo?.uri ?? null })));
+      await this.store.setItem(SESSION_KEY, u.id);
+      return u;
+    } catch (e) {
+      if (photo) await this.media.remove([photo.uri]);
+      throw e;
+    }
   }
 
   async currentUser() {
     const id = await this.store.getItem(SESSION_KEY);
-    return id ? this.getUser(id) : null;
+    const u = id ? this.data.users.find((x) => x.id === id) : undefined;
+    return u && u.status !== 'deleted' ? toPublic(u) : null;
   }
 
   async logout() {
@@ -164,39 +172,123 @@ export class LocalRepository implements Repository {
   }
 
   async changePassword(userId: string, currentPassword: string, newPassword: string) {
-    if (newPassword.length < LIMITS.passwordMin)
-      throw new E.DomainError(`Use at least ${LIMITS.passwordMin} characters`, 'newPassword');
+    const err = validatePassword(newPassword);
+    if (err) throw new E.DomainError(err, 'newPassword');
     await this.mutate((d) => {
       const u = d.users.find((x) => x.id === userId);
       if (!u || u.password !== currentPassword) throw new E.DomainError('Current password is wrong', 'currentPassword');
+      if (newPassword === currentPassword) throw new E.DomainError('Choose a different password', 'newPassword');
       u.password = newPassword;
+      u.mustChangePassword = false;
     });
   }
 
-  async setRole(actorId: string, userId: string, role: Exclude<Role, 'admin'>) {
-    await this.mutate((d) => {
-      if (d.users.find((x) => x.id === actorId)?.role !== 'admin') throw new E.DomainError('Only the admin can change roles');
-      if (actorId === userId) throw new E.DomainError('You cannot change your own role');
-      const u = d.users.find((x) => x.id === userId);
-      if (!u) throw new E.DomainError('Person not found');
-      u.role = role;
-    });
+  async requestPasswordReset(): Promise<void> {
+    throw new E.DomainError('Password reset by email needs the online server. Ask the admin for a temporary password.');
   }
 
-  async savePushToken() {
-    // Stage 1 has no server to send pushes.
+  async resetPassword(): Promise<PublicUser> {
+    throw new E.DomainError('Password reset by email needs the online server.');
   }
 
-  async removePushToken() {}
+  async updateProfile(userId: string, changes: A.ProfileChanges) {
+    let kept: string | null = null;
+    if (changes.photoUri) [{ uri: kept }] = await this.keepAll([{ kind: 'image', uri: changes.photoUri, width: 0, height: 0, durationMs: null }]);
+    const oldPhoto = this.data.users.find((u) => u.id === userId)?.photoUri ?? null;
+    try {
+      const r = await this.mutate((d) => A.updateProfile(d, this.ctx, userId, { ...changes, photoUri: kept ?? changes.photoUri }));
+      if (kept && oldPhoto) await this.media.remove([oldPhoto]);
+      return { user: toPublic(r.user), waiting: r.waiting };
+    } catch (e) {
+      if (kept) await this.media.remove([kept]);
+      throw e;
+    }
+  }
+
+  async deleteAccount(userId: string, password: string) {
+    if (this.user(userId).password !== password) throw new E.DomainError('Your password is wrong', 'password');
+    const { photoUri } = await this.mutate((d) => A.deleteAccount(d, this.ctx, userId));
+    if (photoUri) await this.media.remove([photoUri]);
+    await this.store.removeItem(SESSION_KEY);
+  }
+
+  // ---------- People ----------
 
   async getUser(id: string) {
+    const me = await this.currentUser();
     const u = this.data.users.find((x) => x.id === id);
-    return u ? toPublic(u) : null;
+    if (!u || !me) return null;
+    return personForViewer(me, toPublic(u), this.data.complaints);
   }
 
   async listUsers() {
-    return this.data.users.map(toPublic).sort((a, b) => a.name.localeCompare(b.name));
+    const me = await this.currentUser();
+    if (!me) return [];
+    return this.data.users
+      .map((u) => personForViewer(me, toPublic(u), this.data.complaints))
+      .filter((u): u is PublicUser => u !== null)
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
+
+  async photoUrl(path: string | null) {
+    return path;
+  }
+
+  // ---------- Admin ----------
+
+  async approveMember(actorId: string, userId: string) {
+    await this.mutate((d) => A.approveMember(d, this.ctx, actorId, userId));
+  }
+
+  async rejectMember(actorId: string, userId: string, reason: string) {
+    await this.mutate((d) => A.rejectMember(d, this.ctx, actorId, userId, reason));
+  }
+
+  async suspendMember(actorId: string, userId: string, reason: string) {
+    await this.mutate((d) => A.suspendMember(d, this.ctx, actorId, userId, reason));
+  }
+
+  async reactivateMember(actorId: string, userId: string) {
+    await this.mutate((d) => A.reactivateMember(d, this.ctx, actorId, userId));
+  }
+
+  async setRole(actorId: string, userId: string, role: Role) {
+    await this.mutate((d) => A.setRole(d, this.ctx, actorId, userId, role));
+  }
+
+  async handOverAdmin(actorId: string, userId: string, password: string) {
+    if (this.user(actorId).password !== password) throw new E.DomainError('Your password is wrong', 'password');
+    await this.mutate((d) => A.handOverAdmin(d, this.ctx, actorId, userId));
+  }
+
+  async stepDown(actorId: string, password: string) {
+    if (this.user(actorId).password !== password) throw new E.DomainError('Your password is wrong', 'password');
+    await this.mutate((d) => A.stepDown(d, this.ctx, actorId));
+  }
+
+  async resetMemberPassword(actorId: string, userId: string) {
+    const temp = A.makeTempPassword();
+    await this.mutate((d) => {
+      const u = A.adminResetPassword(d, this.ctx, actorId, userId);
+      u.password = temp;
+    });
+    return temp;
+  }
+
+  async decideProfileChange(actorId: string, userId: string, approve: boolean) {
+    await this.mutate((d) => A.decideProfileChange(d, this.ctx, actorId, userId, approve));
+  }
+
+  async accountHistory(actorId: string, userId: string) {
+    if (this.user(actorId).role !== 'admin') return [];
+    return this.data.accountEvents.filter((e) => e.userId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async savePushToken() {
+    // The offline demo has no server to send pushes.
+  }
+
+  async removePushToken() {}
 
   // ---------- Complaints ----------
 

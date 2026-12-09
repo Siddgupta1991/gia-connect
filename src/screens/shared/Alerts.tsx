@@ -8,6 +8,7 @@ import { Fab, LoadingBlock, Screen, ScreenHeader } from '../../components/Layout
 import { useToast } from '../../components/Toast';
 import { repo } from '../../data';
 import type { AppNotification } from '../../domain/types';
+import { t } from '../../i18n';
 import { useRootNav } from '../../navigation/types';
 import { useMe } from '../../state/AuthContext';
 import { useData } from '../../state/DataContext';
@@ -20,6 +21,7 @@ const ICON: Record<AppNotification['kind'], ComponentProps<typeof Feather>['name
   status_changed: 'activity',
   new_message: 'message-circle',
   custom: 'volume-2',
+  account: 'user-check',
 };
 
 export function AlertsScreen() {
@@ -31,6 +33,10 @@ export function AlertsScreen() {
 
   const open = async (n: AppNotification) => {
     if (!n.readAt) await repo.markRead(me.id, n.id);
+    if (n.kind === 'account') {
+      nav.navigate(isAdmin && /request|approve/i.test(n.title) ? 'People' : 'Main');
+      return;
+    }
     if (!n.complaintId) return;
     const c = complaints.find((x) => x.id === n.complaintId);
     if (!c) {
@@ -45,7 +51,7 @@ export function AlertsScreen() {
     <Screen>
       <ScreenHeader
         title="Alerts"
-        subtitle={unreadCount ? `${unreadCount} unread` : 'You are all caught up'}
+        subtitle={unreadCount ? t('{n} unread', { n: unreadCount }) : 'You are all caught up'}
         right={
           <View style={{ flexDirection: 'row' }}>
             {isAdmin ? <Button title="Sent" variant="text" compact icon="send" onPress={() => nav.navigate('SentHistory')} /> : null}
@@ -64,16 +70,16 @@ export function AlertsScreen() {
             <Pressable
               onPress={() => open(item)}
               accessibilityRole="button"
-              accessibilityLabel={`${unread ? 'Unread. ' : ''}${item.title}. ${item.body}`}
+              accessibilityLabel={`${unread ? t('Unread') + '. ' : ''}${t(item.title)}. ${t(item.body)}`}
               style={({ pressed }) => [styles.row, unread && { backgroundColor: colors.primarySoft }, pressed && { opacity: 0.8 }]}
             >
               <View style={[styles.icon, item.kind === 'custom' && { backgroundColor: colors.primary }]}>
                 <Feather name={ICON[item.kind]} size={20} color={item.kind === 'custom' ? colors.onPrimary : colors.primary} />
               </View>
               <View style={{ flex: 1, gap: 2 }}>
-                <AppText variant="bodyStrong">{item.title}</AppText>
+                <AppText variant="bodyStrong">{t(item.title)}</AppText>
                 <AppText color={colors.textSecondary} numberOfLines={3}>
-                  {item.body}
+                  {t(item.body)}
                 </AppText>
                 <AppText variant="caption" color={colors.textHint}>
                   {timeAgo(item.createdAt)}

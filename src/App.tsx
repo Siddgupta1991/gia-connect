@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ToastProvider } from './components/Toast';
+import { LanguageProvider, useLang } from './i18n';
 import { RootNavigator } from './navigation/RootNavigator';
 import { SplashView } from './screens/auth/Splash';
 import { AuthProvider, useAuth } from './state/AuthContext';
@@ -14,6 +15,7 @@ const SPLASH_MS = 1200;
 
 function Gate({ fontsReady }: { fontsReady: boolean }) {
   const { ready } = useAuth();
+  const { lang, ready: langReady } = useLang();
   const [minTimeDone, setMinTimeDone] = useState(false);
 
   useEffect(() => {
@@ -24,8 +26,9 @@ function Gate({ fontsReady }: { fontsReady: boolean }) {
   }, [fontsReady]);
 
   if (!fontsReady) return null;
-  if (!ready || !minTimeDone) return <SplashView />;
-  return <RootNavigator />;
+  if (!ready || !langReady || !minTimeDone) return <SplashView />;
+  // Keyed by language so every screen redraws in the new language.
+  return <RootNavigator key={lang} />;
 }
 
 export default function App() {
@@ -33,11 +36,13 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      <AuthProvider>
-        <ToastProvider>
-          <Gate fontsReady={fontsLoaded || !!fontError} />
-        </ToastProvider>
-      </AuthProvider>
+      <LanguageProvider>
+        <AuthProvider>
+          <ToastProvider>
+            <Gate fontsReady={fontsLoaded || !!fontError} />
+          </ToastProvider>
+        </AuthProvider>
+      </LanguageProvider>
     </SafeAreaProvider>
   );
 }

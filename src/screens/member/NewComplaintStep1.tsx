@@ -11,6 +11,7 @@ import { CATEGORIES, getCategory } from '../../domain/categories';
 import type { CategoryId } from '../../domain/types';
 import type { RootScreenProps } from '../../navigation/types';
 import { colors, layout } from '../../theme';
+import { t } from '../../i18n';
 
 export function NewComplaintStep1Screen({ navigation }: RootScreenProps<'NewComplaintStep1'>) {
   const insets = useSafeAreaInsets();
@@ -22,7 +23,7 @@ export function NewComplaintStep1Screen({ navigation }: RootScreenProps<'NewComp
       <ScreenHeader title="New complaint" back />
       <ScrollView contentContainerStyle={styles.scroll}>
         <StepProgress step={1} of={2} />
-        <AppText variant="sectionTitle">What is the problem?</AppText>
+        <AppText variant="sectionTitle">{t('What is the problem?')}</AppText>
         <View style={styles.grid}>
           {CATEGORIES.map((c) => (
             <CategoryTile
@@ -41,7 +42,7 @@ export function NewComplaintStep1Screen({ navigation }: RootScreenProps<'NewComp
         </View>
         {category ? (
           <View style={{ gap: 12 }}>
-            <AppText variant="sectionTitle">Pick the exact issue</AppText>
+            <AppText variant="sectionTitle">{t('Pick the exact issue')}</AppText>
             <View style={styles.chips}>
               {getCategory(category).subCategories.map((s) => (
                 <Chip key={s} label={s} selected={sub === s} onPress={() => setSub(s)} />
@@ -49,7 +50,7 @@ export function NewComplaintStep1Screen({ navigation }: RootScreenProps<'NewComp
             </View>
           </View>
         ) : (
-          <AppText color={colors.textSecondary}>Choose a category to see the options.</AppText>
+          <AppText color={colors.textSecondary}>{t('Choose a category to see the options.')}</AppText>
         )}
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>

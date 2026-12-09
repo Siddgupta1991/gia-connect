@@ -17,7 +17,7 @@ vi.mock('react-native', () => ({
     },
   },
 }));
-vi.mock('../src/data/supabase/readUpload', () => ({ readUpload: async () => new ArrayBuffer(0) }));
+vi.mock('../src/data/supabase/readUpload', () => ({ prepareUpload: async () => ({ bytes: new ArrayBuffer(0), mime: 'image/jpeg' }) }));
 
 const fake = vi.hoisted(() => {
   const state = { channels: [] as object[], opened: 0, disconnects: 0, refreshOn: 0, refreshOff: 0 };

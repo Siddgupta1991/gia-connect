@@ -18,6 +18,7 @@ import type { RootScreenProps } from '../../navigation/types';
 import { useMe } from '../../state/AuthContext';
 import { errorText, useData } from '../../state/DataContext';
 import { colors, layout, shadow } from '../../theme';
+import { t } from '../../i18n';
 
 const AUDIENCES: Audience[] = ['everyone', 'members', 'moderators', 'selected', 'complaint'];
 
@@ -58,7 +59,7 @@ export function ComposeScreen({ navigation }: RootScreenProps<'Compose'>) {
     try {
       await repo.sendBroadcast(me.id, { title, body, audience, selectedIds, complaintId });
       setConfirm(false);
-      toast(`Sent to ${count} ${count === 1 ? 'person' : 'people'}`);
+      toast(t(count === 1 ? 'Sent to {n} person' : 'Sent to {n} people', { n: count }));
       navigation.replace('SentHistory');
     } catch (e) {
       toast(errorText(e), 'error');
@@ -69,7 +70,7 @@ export function ComposeScreen({ navigation }: RootScreenProps<'Compose'>) {
   const hint = (a: Audience) => {
     if (a === 'selected') return selectedIds.length ? `${selectedIds.length} selected · tap to change` : 'Tap to pick people';
     if (a === 'complaint')
-      return chosenComplaint ? `${complaintNo(chosenComplaint.number)} ${chosenComplaint.subCategory} · tap to change` : 'Tap to pick a complaint';
+      return chosenComplaint ? `${complaintNo(chosenComplaint.number)} ${t(chosenComplaint.subCategory)} · ${t('tap to change')}` : t('Tap to pick a complaint');
     return undefined;
   };
 
@@ -85,7 +86,7 @@ export function ComposeScreen({ navigation }: RootScreenProps<'Compose'>) {
             maxLength={LIMITS.broadcastTitleMax}
             counter={{ value: title.length, max: LIMITS.broadcastTitleMax }}
             error={submitted ? titleErr : null}
-            placeholder="Example, Water supply off on Sunday"
+            placeholder={t('Example, Water supply off on Sunday')}
           />
           <TextField
             label="Message"
@@ -95,10 +96,10 @@ export function ComposeScreen({ navigation }: RootScreenProps<'Compose'>) {
             maxLength={LIMITS.broadcastBodyMax}
             counter={{ value: body.length, max: LIMITS.broadcastBodyMax }}
             error={submitted ? bodyErr : null}
-            placeholder="Keep it short and clear"
+            placeholder={t('Keep it short and clear')}
           />
 
-          <AppText variant="sectionTitle">Who should get it?</AppText>
+          <AppText variant="sectionTitle">{t('Who should get it?')}</AppText>
           {AUDIENCES.map((a) => (
             <RadioRow
               key={a}
@@ -113,7 +114,7 @@ export function ComposeScreen({ navigation }: RootScreenProps<'Compose'>) {
             />
           ))}
 
-          <AppText variant="sectionTitle">Preview</AppText>
+          <AppText variant="sectionTitle">{t('Preview')}</AppText>
           <View style={styles.preview}>
             <View style={styles.previewIcon}>
               <AppText color={colors.onPrimary} variant="bodyStrong">
@@ -153,7 +154,7 @@ export function ComposeScreen({ navigation }: RootScreenProps<'Compose'>) {
         title="Pick people"
         scroll={false}
         tall
-        footer={<Button title={`Done (${selectedIds.length})`} onPress={() => setPicker(null)} />}
+        footer={<Button title={t('Done ({n})', { n: selectedIds.length })} onPress={() => setPicker(null)} />}
       >
         <PeoplePicker people={people} selected={selectedIds} onChange={setSelectedIds} />
       </BottomSheet>
@@ -165,7 +166,7 @@ export function ComposeScreen({ navigation }: RootScreenProps<'Compose'>) {
           contentContainerStyle={{ paddingHorizontal: layout.screenPadding, gap: 8, paddingBottom: 8 }}
           ListEmptyComponent={
             <AppText color={colors.textSecondary} center>
-              No open complaints.
+              {t('No open complaints.')}
             </AppText>
           }
           renderItem={({ item }) => {
@@ -183,7 +184,7 @@ export function ComposeScreen({ navigation }: RootScreenProps<'Compose'>) {
                 <Feather name={getCategory(item.category).icon} size={20} color={colors.primary} />
                 <View style={{ flex: 1 }}>
                   <AppText variant="bodyStrong">
-                    {complaintNo(item.number)} {item.subCategory}
+                    {complaintNo(item.number)} {t(item.subCategory)}
                   </AppText>
                   <AppText variant="label" color={colors.textSecondary}>
                     {item.location}
@@ -198,8 +199,8 @@ export function ComposeScreen({ navigation }: RootScreenProps<'Compose'>) {
 
       <ConfirmDialog
         visible={confirm}
-        title={`Send to ${count} ${count === 1 ? 'person' : 'people'}?`}
-        message={`"${title.trim()}" will go to ${AUDIENCE_LABEL[audience].toLowerCase()}.`}
+        title={t(count === 1 ? 'Send to {n} person?' : 'Send to {n} people?', { n: count })}
+        message={t('"{title}" will go to: {who}.', { title: title.trim(), who: t(AUDIENCE_LABEL[audience]) })}
         confirmLabel="Send"
         loading={sending}
         onConfirm={send}

@@ -72,3 +72,27 @@ export async function pickMedia(source: PickSource, remaining: number): Promise<
   const ok = all.filter((d) => d.kind === 'image' || (d.durationMs ?? 0) <= limitMs);
   return { drafts: ok.slice(0, remaining), tooLong: all.length - ok.length };
 }
+
+/**
+ * Takes a profile photo with the front camera, cropped square. The gallery is not offered, so the photo
+ * is of the person signing up. Returns null when cancelled.
+ */
+export async function takeSelfie(): Promise<AttachmentDraft | null> {
+  let result: ImagePicker.ImagePickerResult;
+  try {
+    await ensureCamera();
+    result = await ImagePicker.launchCameraAsync({
+      mediaTypes: 'images',
+      cameraType: ImagePicker.CameraType.front,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.8,
+      exif: false,
+    });
+  } catch (e) {
+    if (e instanceof PickError) throw e;
+    throw new PickError('Could not open the camera');
+  }
+  if (result.canceled || !result.assets[0]) return null;
+  return toDraft(result.assets[0]);
+}

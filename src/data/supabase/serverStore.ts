@@ -1,33 +1,50 @@
 /** The `Store` port backed by Supabase with the service role. Used only inside the api Edge Function. */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { AppNotification, Role } from '../../domain/types';
-import type { Changes, Store } from './apiCore';
+import type { AppNotification } from '../../domain/types';
+import type { Changes, MediaLink, Store, UploadTicket } from './apiCore';
+import { r2Presign, type R2Config } from './s3presign';
 import {
+  fromAccountEvent,
   fromBroadcast,
   fromComplaint,
   fromMessage,
   fromNotification,
   fromUser,
+  fromUserPrivate,
   toComplaint,
   toMessage,
   toNotification,
   toUser,
-  usernameToEmail,
   type ComplaintRow,
   type MessageRow,
   type NotificationRow,
+  type PrivateRow,
   type ProfileRow,
 } from './rows';
+
+const BUCKET = 'media';
+const READ_SECONDS = 60 * 60;
+const UPLOAD_SECONDS = 10 * 60;
 
 function check<T>(res: { data: T; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);
   return res.data;
 }
 
-export function serverStore(db: SupabaseClient): Store {
+/**
+ * Files go to Cloudflare R2 when `r2` is given (no download fees, 10 GB free), otherwise to Supabase Storage.
+ * Paths are the same in both, so switching only affects where new files go; see the README before switching.
+ */
+export function serverStore(db: SupabaseClient, opts: { r2?: R2Config | null } = {}): Store {
+  const r2 = opts.r2 ?? null;
   return {
     async profiles() {
-      return (check(await db.from('profiles').select('*')) as ProfileRow[]).map(toUser);
+      const [pub, priv] = await Promise.all([
+        db.from('profiles').select('*').then(check) as Promise<ProfileRow[]>,
+        db.from('profile_private').select('*').then(check) as Promise<PrivateRow[]>,
+      ]);
+      const byId = new Map(priv.map((p) => [p.id, p]));
+      return pub.map((r) => toUser(r, byId.get(r.id)));
     },
     async complaint(id) {
       const rows = check(await db.from('complaints').select('*').eq('id', id).limit(1)) as ComplaintRow[];
@@ -35,6 +52,10 @@ export function serverStore(db: SupabaseClient): Store {
     },
     async allComplaints() {
       return (check(await db.from('complaints').select('*')) as ComplaintRow[]).map(toComplaint);
+    },
+    async complaintsByIds(ids) {
+      if (ids.length === 0) return [];
+      return (check(await db.from('complaints').select('*').in('id', ids)) as ComplaintRow[]).map(toComplaint);
     },
     async messagesOf(complaintId) {
       const rows = check(await db.from('messages').select('*').eq('complaint_id', complaintId)) as MessageRow[];
@@ -58,7 +79,14 @@ export function serverStore(db: SupabaseClient): Store {
     },
     async commit(ch: Changes) {
       // Order matters for foreign keys.
-      if (ch.usersInsert.length) check(await db.from('profiles').insert(ch.usersInsert.map(fromUser)));
+      if (ch.usersUpsert.length) {
+        check(await db.from('profiles').upsert(ch.usersUpsert.map(fromUser)));
+        const live = ch.usersUpsert.filter((u) => u.status !== 'deleted');
+        if (live.length) check(await db.from('profile_private').upsert(live.map(fromUserPrivate)));
+      }
+      if (ch.privateDelete.length) check(await db.from('profile_private').delete().in('id', ch.privateDelete));
+      if (ch.accountEventsInsert.length)
+        check(await db.from('account_events').insert(ch.accountEventsInsert.map(fromAccountEvent)));
       if (ch.complaints.length) check(await db.from('complaints').upsert(ch.complaints.map(fromComplaint)));
       if (ch.messagesDelete.length) check(await db.from('messages').delete().in('id', ch.messagesDelete));
       if (ch.messagesInsert.length) check(await db.from('messages').insert(ch.messagesInsert.map(fromMessage)));
@@ -74,22 +102,76 @@ export function serverStore(db: SupabaseClient): Store {
           ),
         );
     },
-    async removeMedia(paths) {
-      if (paths.length) await db.storage.from('media').remove(paths);
+    async mediaLinks(paths) {
+      if (paths.length === 0) return [];
+      const rows = check(
+        await db.from('media_objects').select('path,complaint_id,message_id,owner_id').in('path', paths),
+      ) as { path: string; complaint_id: string; message_id: string | null; owner_id: string }[];
+      return rows.map((r): MediaLink => ({ path: r.path, complaintId: r.complaint_id, messageId: r.message_id, ownerId: r.owner_id }));
     },
-    async createAuthUser(username, password) {
-      const { data, error } = await db.auth.admin.createUser({
-        email: usernameToEmail(username),
-        password,
-        email_confirm: true,
-        user_metadata: { username },
-      });
+
+    // ----- Files -----
+    async signUploads(files) {
+      return Promise.all(
+        files.map(async (f): Promise<UploadTicket> => {
+          if (r2) return { path: f.path, url: await r2Presign(r2, 'PUT', f.path, UPLOAD_SECONDS), headers: { 'Content-Type': f.mime } };
+          const { data, error } = await db.storage.from(BUCKET).createSignedUploadUrl(f.path);
+          if (error || !data) throw new Error(error?.message ?? 'Could not prepare the upload');
+          return { path: f.path, url: data.signedUrl, headers: { 'Content-Type': f.mime, 'x-upsert': 'false' } };
+        }),
+      );
+    },
+    async signReads(paths) {
+      const out: Record<string, string> = {};
+      if (r2) {
+        await Promise.all(paths.map(async (p) => (out[p] = await r2Presign(r2, 'GET', p, READ_SECONDS))));
+        return out;
+      }
+      const { data } = await db.storage.from(BUCKET).createSignedUrls(paths, READ_SECONDS);
+      for (const r of data ?? []) if (r.signedUrl && r.path) out[r.path] = r.signedUrl;
+      return out;
+    },
+    async removeMedia(paths) {
+      if (paths.length === 0) return;
+      if (r2) {
+        await Promise.all(
+          paths.map(async (p) => {
+            try {
+              await fetch(await r2Presign(r2, 'DELETE', p, 300), { method: 'DELETE' });
+            } catch {
+              // a leftover file costs little; never fail the request for it
+            }
+          }),
+        );
+        return;
+      }
+      await db.storage.from(BUCKET).remove(paths);
+    },
+
+    // ----- Auth -----
+    async createAuthUser(email, password) {
+      const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true });
       if (error || !data.user) throw new Error(error?.message ?? 'Could not create the account');
       return data.user.id;
+    },
+    async updateAuthUser(id, changes) {
+      const { error } = await db.auth.admin.updateUserById(id, {
+        ...(changes.email ? { email: changes.email, email_confirm: true } : {}),
+        ...(changes.password ? { password: changes.password } : {}),
+      });
+      if (error) throw new Error(error.message);
     },
     async deleteAuthUser(id) {
       await db.auth.admin.deleteUser(id);
     },
+    async verifyPassword(userId, password) {
+      return (check(await db.rpc('check_password', { uid: userId, pw: password })) as boolean) === true;
+    },
+    async revokeSessions(userId) {
+      check(await db.rpc('revoke_sessions', { uid: userId }));
+    },
+
+    // ----- Push -----
     async savePushToken(userId, token, platform) {
       check(
         await db.from('push_tokens').upsert({ token, user_id: userId, platform, updated_at: new Date().toISOString() }),
@@ -98,8 +180,11 @@ export function serverStore(db: SupabaseClient): Store {
     async removePushToken(token) {
       check(await db.from('push_tokens').delete().eq('token', token));
     },
-    async setRole(userId: string, role: Role) {
-      check(await db.from('profiles').update({ role }).eq('id', userId));
+    async removePushTokensOf(userId) {
+      check(await db.from('push_tokens').delete().eq('user_id', userId));
+    },
+    random() {
+      return crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
     },
   };
 }

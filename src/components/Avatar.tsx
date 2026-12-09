@@ -1,4 +1,6 @@
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Image, StyleSheet, View } from 'react-native';
+import { repo } from '../data';
 import { colors, fonts } from '../theme';
 import { AppText } from './AppText';
 
@@ -24,16 +26,42 @@ function pick(name: string) {
   return PALETTE[h % PALETTE.length];
 }
 
-export function Avatar({ name, size = 40, ring }: { name: string; size?: number; ring?: boolean }) {
+/** A viewing link for a stored profile photo. Null while loading or when there is none. */
+export function usePhotoUrl(path: string | null | undefined): string | null {
+  const [got, setGot] = useState<{ path: string; url: string | null } | null>(null);
+  useEffect(() => {
+    if (!path) return;
+    let alive = true;
+    repo
+      .photoUrl(path)
+      .then((url) => alive && setGot({ path, url }))
+      .catch(() => alive && setGot({ path, url: null }));
+    return () => {
+      alive = false;
+    };
+  }, [path]);
+  return path && got?.path === path ? got.url : null;
+}
+
+/** The person's photo, or their initials on a coloured circle. `photo` is a stored path or a local file. */
+export function Avatar({ name, size = 40, ring, photo }: { name: string; size?: number; ring?: boolean; photo?: string | null }) {
   const c = pick(name);
+  const local = photo && /^(file|content|blob|data|https?):/.test(photo) ? photo : null;
+  const stored = usePhotoUrl(local ? null : photo);
+  const src = local ?? stored;
+  const round = { width: size, height: size, borderRadius: size / 2 };
+  if (src)
+    return (
+      <Image
+        source={{ uri: src }}
+        accessibilityLabel={name}
+        style={[round, { backgroundColor: c.bg }, ring && { borderWidth: 2, borderColor: colors.surface }]}
+      />
+    );
   return (
     <View
       accessibilityLabel={name}
-      style={[
-        styles.base,
-        { width: size, height: size, borderRadius: size / 2, backgroundColor: c.bg },
-        ring && { borderWidth: 2, borderColor: colors.surface },
-      ]}
+      style={[styles.base, round, { backgroundColor: c.bg }, ring && { borderWidth: 2, borderColor: colors.surface }]}
     >
       <AppText style={{ fontFamily: fonts.semibold, fontSize: Math.max(13, size * 0.38) }} color={c.fg} maxFontSizeMultiplier={1}>
         {initials(name)}

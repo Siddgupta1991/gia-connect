@@ -15,6 +15,7 @@ import type { RootScreenProps } from '../../navigation/types';
 import { useMe } from '../../state/AuthContext';
 import { errorText, useComplaint } from '../../state/DataContext';
 import { colors, layout } from '../../theme';
+import { t } from '../../i18n';
 
 export function ConfirmFixScreen({ navigation, route }: RootScreenProps<'ConfirmFix'>) {
   const me = useMe();
@@ -32,7 +33,7 @@ export function ConfirmFixScreen({ navigation, route }: RootScreenProps<'Confirm
     return (
       <View style={[styles.root, { paddingTop: insets.top + 24 }]}>
         <AppText variant="sectionTitle" center>
-          Nothing to confirm
+          {t('Nothing to confirm')}
         </AppText>
         <Button title="Open the complaint" variant="secondary" onPress={openThread} />
         <Button title="Close" variant="text" onPress={close} />
@@ -44,7 +45,7 @@ export function ConfirmFixScreen({ navigation, route }: RootScreenProps<'Confirm
     setBusy('confirm');
     try {
       await repo.resolveComplaint(me.id, c.id);
-      toast(`${complaintNo(c.number)} is resolved. Thank you!`);
+      toast(t('{n} is resolved. Thank you!', { n: complaintNo(c.number) }));
       openThread();
     } catch (e) {
       toast(errorText(e), 'error');
@@ -57,7 +58,7 @@ export function ConfirmFixScreen({ navigation, route }: RootScreenProps<'Confirm
     try {
       await repo.reopenComplaint(me.id, c.id, reason);
       setReopenOpen(false);
-      toast(`${complaintNo(c.number)} was reopened`);
+      toast(t('{n} was reopened', { n: complaintNo(c.number) }));
       openThread();
     } catch (e) {
       toast(errorText(e), 'error');
@@ -75,13 +76,13 @@ export function ConfirmFixScreen({ navigation, route }: RootScreenProps<'Confirm
           <Feather name="check" size={64} color={colors.success} />
         </View>
         <AppText variant="label" color={colors.textSecondary}>
-          {complaintNo(c.number)} · {c.subCategory} at {c.location}
+          {complaintNo(c.number)} · {t('{what} at {where}', { what: t(c.subCategory), where: c.location })}
         </AppText>
         <AppText variant="screenTitle" center>
-          The team says this is fixed. Is it?
+          {t('The team says this is fixed. Is it?')}
         </AppText>
         <AppText color={colors.textSecondary} center>
-          If you confirm, the complaint closes and its chat is deleted for everyone.
+          {t('If you confirm, the complaint closes and its chat is deleted for everyone.')}
         </AppText>
       </ScrollView>
       <View style={{ gap: 12 }}>
@@ -104,7 +105,7 @@ export function ConfirmFixScreen({ navigation, route }: RootScreenProps<'Confirm
           value={reason}
           onChangeText={setReason}
           multiline
-          placeholder="Example, the pothole is back after rain"
+          placeholder={t('Example, the pothole is back after rain')}
           error={reason.length > 0 && reason.trim().length < LIMITS.reasonMin ? 'Add a few more words' : null}
         />
       </ConfirmDialog>

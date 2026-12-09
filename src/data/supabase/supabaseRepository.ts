@@ -2,7 +2,9 @@ import { createClient, FunctionsHttpError, type RealtimeChannel, type SupabaseCl
 import { AppState, type AppStateStatus } from 'react-native';
 import type { BroadcastInput, NewComplaintInput } from '../../domain/engine';
 import { DomainError } from '../../domain/engine';
+import type { ProfileChanges } from '../../domain/accounts';
 import type {
+  AccountEvent,
   AppNotification,
   Attachment,
   AttachmentDraft,
@@ -15,48 +17,32 @@ import type {
   Severity,
   Status,
 } from '../../domain/types';
-import { LIMITS, type RegisterInput } from '../../domain/validation';
+import { LIMITS, normEmail, validatePassword, type RegisterInput } from '../../domain/validation';
 import type { KeyValueStore } from '../localRepository';
 import type { Repository } from '../repository';
-import { readUpload } from './readUpload';
+import type { UploadTicket } from './apiCore';
+import { prepareUpload } from './readUpload';
 import {
+  toAccountEvent,
   toBroadcast,
   toComplaint,
   toMessage,
   toNotification,
   toUser,
-  usernameToEmail,
+  type AccountEventRow,
   type ApiAction,
   type BroadcastRow,
   type ComplaintRow,
   type MessageRow,
   type NotificationRow,
+  type PrivateRow,
   type ProfileRow,
 } from './rows';
+import { AVATAR_MAX_WIDTH, PHOTO_MAX_WIDTH } from './uploadTypes';
 
-const BUCKET = 'media';
-const SIGNED_URL_SECONDS = 60 * 60 * 6;
+/** Viewing links from the server last an hour; renew a few minutes early. */
+const LINK_SECONDS = 60 * 60;
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
-
-const MIME: Record<string, string> = {
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-  heic: 'image/heic',
-  heif: 'image/heif',
-  mp4: 'video/mp4',
-  mov: 'video/quicktime',
-  '3gp': 'video/3gpp',
-  webm: 'video/webm',
-};
-
-function fileType(d: AttachmentDraft): { ext: string; mime: string } {
-  const m = /\.([a-z0-9]{2,5})(?:\?|#|$)/i.exec(d.uri);
-  const ext = m ? m[1].toLowerCase() : '';
-  if (MIME[ext]) return { ext, mime: MIME[ext] };
-  return d.kind === 'video' ? { ext: 'mp4', mime: 'video/mp4' } : { ext: 'jpg', mime: 'image/jpeg' };
-}
 
 /** The online backend. Reads go straight to Postgres (Row Level Security decides what each person sees). Writes go through the `api` Edge Function. */
 export class SupabaseRepository implements Repository {
@@ -141,6 +127,7 @@ export class SupabaseRepository implements Repository {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'complaints' }, () => this.emitSoon())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => this.emitSoon())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, () => this.emitSoon())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => this.emitSoon())
       .subscribe();
   }
 
@@ -184,20 +171,22 @@ export class SupabaseRepository implements Repository {
 
   // ---------- Media ----------
 
+  /** Viewing links for stored paths, from the server, which checks who may see each file. Cached. */
+  private async links(paths: string[]): Promise<void> {
+    const now = Date.now();
+    const need = [...new Set(paths)].filter((p) => {
+      const hit = this.signed.get(p);
+      return p && !p.includes('://') && (!hit || hit.expires < now + 5 * 60_000);
+    });
+    for (let i = 0; i < need.length; i += 300) {
+      const got = await this.call<Record<string, string>>('mediaUrls', { paths: need.slice(i, i + 300) }).catch(() => ({}));
+      for (const [path, url] of Object.entries(got)) this.signed.set(path, { url, expires: now + LINK_SECONDS * 1000 });
+    }
+  }
+
   /** Replaces storage paths with short lived links the phone can open. */
   private async sign<T extends { attachments?: Attachment[] }>(items: T[]): Promise<T[]> {
-    const now = Date.now();
-    const need = new Set<string>();
-    for (const it of items)
-      for (const a of it.attachments ?? []) {
-        const hit = this.signed.get(a.uri);
-        if (!hit || hit.expires < now + 60_000) need.add(a.uri);
-      }
-    if (need.size > 0) {
-      const { data } = await this.client.storage.from(BUCKET).createSignedUrls([...need], SIGNED_URL_SECONDS);
-      for (const r of data ?? [])
-        if (r.signedUrl && r.path) this.signed.set(r.path, { url: r.signedUrl, expires: now + SIGNED_URL_SECONDS * 1000 });
-    }
+    await this.links(items.flatMap((it) => (it.attachments ?? []).map((a) => a.uri)));
     return items.map((it) =>
       it.attachments && it.attachments.length > 0
         ? { ...it, attachments: it.attachments.map((a) => ({ ...a, uri: this.signed.get(a.uri)?.url ?? a.uri })) }
@@ -205,68 +194,85 @@ export class SupabaseRepository implements Repository {
     );
   }
 
-  /** Uploads picked files to uploads/<user>/ and returns drafts that point at the stored paths. */
-  private async upload(userId: string, drafts: AttachmentDraft[] = []): Promise<AttachmentDraft[]> {
-    if (drafts.length > LIMITS.attachmentsMax) throw new DomainError(`Add up to ${LIMITS.attachmentsMax} photos or videos`);
-    const done: AttachmentDraft[] = [];
+  async photoUrl(path: string | null) {
+    if (!path) return null;
+    await this.links([path]);
+    return this.signed.get(path)?.url ?? null;
+  }
+
+  /**
+   * Makes photos smaller, asks the server for one-time upload links, and uploads.
+   * Returns the stored paths. Profile photos go to avatars/<me>/, complaint media to uploads/<me>/.
+   */
+  private async upload(kind: 'avatar' | 'media', files: AttachmentDraft[]): Promise<string[]> {
+    if (files.length === 0) return [];
+    if (files.length > LIMITS.attachmentsMax) throw new DomainError(`Add up to ${LIMITS.attachmentsMax} photos or videos`);
+    let prepared;
     try {
-      for (const d of drafts) {
-        const { ext, mime } = fileType(d);
-        const bytes = await readUpload(d.uri);
-        if (bytes.byteLength > MAX_UPLOAD_BYTES) throw new DomainError('This video is too large. Please record a shorter one.');
-        const path = `uploads/${userId}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
-        const { error } = await this.client.storage.from(BUCKET).upload(path, bytes, { contentType: mime, upsert: false });
-        if (error) throw new DomainError('Could not upload the photo or video. Check your internet and try again.');
-        done.push({ ...d, uri: path });
-      }
-    } catch (e) {
-      await this.discard(done);
-      throw e;
+      prepared = await Promise.all(files.map((f) => prepareUpload(f, kind === 'avatar' ? AVATAR_MAX_WIDTH : PHOTO_MAX_WIDTH)));
+    } catch {
+      throw new DomainError('Could not read the photo or video. Please pick it again.');
     }
-    return done;
+    if (prepared.some((p) => p.bytes.byteLength > MAX_UPLOAD_BYTES))
+      throw new DomainError('This video is too large. Please record a shorter one.');
+    const tickets = await this.call<UploadTicket[]>('uploadUrls', { files: prepared.map((p) => ({ kind, mime: p.mime })) });
+    await Promise.all(
+      tickets.map(async (t, i) => {
+        let ok = false;
+        try {
+          const res = await fetch(t.url, { method: 'PUT', headers: t.headers, body: prepared[i].bytes });
+          ok = res.ok;
+        } catch {
+          ok = false;
+        }
+        if (!ok) throw new DomainError('Could not upload the photo or video. Check your internet and try again.');
+      }),
+    );
+    return tickets.map((t) => t.path);
   }
 
-  private async discard(list: AttachmentDraft[]) {
-    if (list.length) await this.client.storage.from(BUCKET).remove(list.map((d) => d.uri));
+  private async uploadDrafts(drafts: AttachmentDraft[] = []): Promise<AttachmentDraft[]> {
+    const paths = await this.upload('media', drafts);
+    return drafts.map((d, i) => ({ ...d, uri: paths[i] }));
   }
 
-  private async withUploads<T>(userId: string, drafts: AttachmentDraft[] | undefined, fn: (paths: AttachmentDraft[]) => Promise<T>) {
-    const uploaded = await this.upload(userId, drafts);
-    try {
-      return await fn(uploaded);
-    } catch (e) {
-      await this.discard(uploaded);
-      throw e;
-    }
-  }
-
-  // ---------- Auth and people ----------
+  // ---------- Sign in and own account ----------
 
   private async profile(id: string): Promise<PublicUser | null> {
-    const rows = await this.rows<ProfileRow>(this.client.from('profiles').select('*').eq('id', id).limit(1));
-    return rows[0] ? toUser(rows[0]) : null;
+    const [pub, priv] = await Promise.all([
+      this.rows<ProfileRow>(this.client.from('profiles').select('*').eq('id', id).limit(1)),
+      this.rows<PrivateRow>(this.client.from('profile_private').select('*').eq('id', id).limit(1)),
+    ]);
+    return pub[0] ? toUser(pub[0], priv[0]) : null;
   }
 
-  async login(username: string, password: string) {
-    const name = username.trim();
-    if (!name || !password) throw new DomainError('Enter your username and password');
-    const { data, error } = await this.client.auth.signInWithPassword({ email: usernameToEmail(name), password });
+  async login(email: string, password: string) {
+    const address = normEmail(email);
+    if (!address || !password) throw new DomainError('Enter your email and password');
+    const { data, error } = await this.client.auth.signInWithPassword({ email: address, password });
     if (error || !data.user) {
       if (error && /fetch|network/i.test(error.message)) throw new DomainError('No internet connection. Please try again.');
-      throw new DomainError('Wrong username or password');
+      throw new DomainError('Wrong email or password');
     }
     const me = await this.profile(data.user.id);
-    if (!me) {
-      await this.client.auth.signOut();
-      throw new DomainError('This account is not set up. Please contact GIA.');
+    if (!me || me.status === 'deleted') {
+      await this.client.auth.signOut({ scope: 'local' });
+      throw new DomainError('This account is not set up. Please contact the GIA office.');
     }
     this.startRealtime();
     return me;
   }
 
   async register(input: RegisterInput) {
-    await this.call<PublicUser>('register', input as unknown as Record<string, unknown>);
-    return this.login(input.username, input.password);
+    const { photoUri, ...rest } = input;
+    await this.call<PublicUser>('register', { ...rest, photoUri: null, consent: input.consent });
+    const me = await this.login(input.email, input.password);
+    if (!photoUri) return me;
+    try {
+      return (await this.updateProfile(me.id, { photoUri })).user;
+    } catch {
+      return me; // the account exists; the waiting screen asks for the photo again
+    }
   }
 
   async currentUser() {
@@ -274,8 +280,11 @@ export class SupabaseRepository implements Repository {
     if (!data.session) return null;
     try {
       const me = await this.profile(data.session.user.id);
-      if (me) this.startRealtime();
-      return me;
+      if (me && me.status !== 'deleted') {
+        this.startRealtime();
+        return me;
+      }
+      return null;
     } catch {
       return null;
     }
@@ -283,23 +292,125 @@ export class SupabaseRepository implements Repository {
 
   async logout() {
     await this.stopRealtime();
-    await this.client.auth.signOut();
+    await this.client.auth.signOut({ scope: 'local' }).catch(() => undefined);
     this.signed.clear();
   }
 
   async changePassword(userId: string, currentPassword: string, newPassword: string) {
-    if (newPassword.length < LIMITS.passwordMin)
-      throw new DomainError(`Use at least ${LIMITS.passwordMin} characters`, 'newPassword');
+    const err = validatePassword(newPassword);
+    if (err) throw new DomainError(err, 'newPassword');
     const me = await this.profile(userId);
-    if (!me) throw new DomainError('Please sign in again');
-    const check = await this.client.auth.signInWithPassword({ email: usernameToEmail(me.username), password: currentPassword });
-    if (check.error) throw new DomainError('Current password is wrong', 'currentPassword');
-    const { error } = await this.client.auth.updateUser({ password: newPassword });
-    if (error) throw new DomainError(error.message);
+    if (!me?.email) throw new DomainError('Please sign in again');
+    // The server checks the current password, saves the new one and signs out every phone ...
+    await this.call<void>('changePassword', { currentPassword, newPassword });
+    // ... so sign in again here with the new password.
+    const { error } = await this.client.auth.signInWithPassword({ email: me.email, password: newPassword });
+    if (error) throw new DomainError('Password changed. Please sign in again.');
+    this.emit();
   }
 
-  setRole(actorId: string, userId: string, role: Exclude<Role, 'admin'>) {
+  async requestPasswordReset(email: string) {
+    const address = normEmail(email);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new DomainError('Enter the email of your account', 'email');
+    const { error } = await this.client.auth.resetPasswordForEmail(address);
+    if (error) {
+      if (/fetch|network/i.test(error.message)) throw new DomainError('No internet connection. Please try again.');
+      if (/rate|seconds/i.test(error.message)) throw new DomainError('Please wait a minute before asking for another code.');
+      // Other errors are not shown, so nobody can test which emails have accounts.
+    }
+  }
+
+  async resetPassword(email: string, code: string, newPassword: string) {
+    const err = validatePassword(newPassword);
+    if (err) throw new DomainError(err, 'newPassword');
+    const token = code.replace(/\D/g, '');
+    if (token.length !== 6) throw new DomainError('Enter the 6 digit code from the email', 'code');
+    const { data, error } = await this.client.auth.verifyOtp({ email: normEmail(email), token, type: 'recovery' });
+    if (error || !data.session) throw new DomainError('This code is wrong or has expired. Ask for a new one.', 'code');
+    const upd = await this.client.auth.updateUser({ password: newPassword });
+    if (upd.error) throw new DomainError(/same|different/i.test(upd.error.message) ? 'Choose a different password' : 'Could not save the new password. Please try again.', 'newPassword');
+    await this.client.auth.signOut({ scope: 'others' }).catch(() => undefined); // lost phone: sign it out
+    const me = await this.profile(data.session.user.id);
+    if (!me || me.status === 'deleted') {
+      await this.client.auth.signOut({ scope: 'local' });
+      throw new DomainError('This account is closed');
+    }
+    this.startRealtime();
+    return me;
+  }
+
+  async updateProfile(_userId: string, changes: ProfileChanges) {
+    const next: ProfileChanges = { ...changes };
+    if (changes.photoUri) {
+      const [path] = await this.upload('avatar', [{ kind: 'image', uri: changes.photoUri, width: 0, height: 0, durationMs: null }]);
+      next.photoUri = path;
+    }
+    return this.afterWrite(this.call<{ user: PublicUser; waiting: boolean }>('updateProfile', { changes: next }));
+  }
+
+  async deleteAccount(_userId: string, password: string) {
+    await this.call<void>('deleteAccount', { password });
+    await this.logout();
+  }
+
+  // ---------- People ----------
+
+  async getUser(id: string) {
+    return this.profile(id);
+  }
+
+  async listUsers() {
+    const [pub, priv] = await Promise.all([
+      this.rows<ProfileRow>(this.client.from('profiles').select('*').order('name')),
+      this.rows<PrivateRow>(this.client.from('profile_private').select('*')),
+    ]);
+    const byId = new Map(priv.map((p) => [p.id, p]));
+    return pub.map((r) => toUser(r, byId.get(r.id)));
+  }
+
+  // ---------- Admin ----------
+
+  approveMember(_actorId: string, userId: string) {
+    return this.afterWrite(this.call<void>('approveMember', { userId }));
+  }
+
+  rejectMember(_actorId: string, userId: string, reason: string) {
+    return this.afterWrite(this.call<void>('rejectMember', { userId, reason }));
+  }
+
+  suspendMember(_actorId: string, userId: string, reason: string) {
+    return this.afterWrite(this.call<void>('suspendMember', { userId, reason }));
+  }
+
+  reactivateMember(_actorId: string, userId: string) {
+    return this.afterWrite(this.call<void>('reactivateMember', { userId }));
+  }
+
+  setRole(_actorId: string, userId: string, role: Role) {
     return this.afterWrite(this.call<void>('setRole', { userId, role }));
+  }
+
+  handOverAdmin(_actorId: string, userId: string, password: string) {
+    return this.afterWrite(this.call<void>('handOverAdmin', { userId, password }));
+  }
+
+  stepDown(_actorId: string, password: string) {
+    return this.afterWrite(this.call<void>('stepDown', { password }));
+  }
+
+  resetMemberPassword(_actorId: string, userId: string) {
+    return this.afterWrite(this.call<string>('resetMemberPassword', { userId }));
+  }
+
+  decideProfileChange(_actorId: string, userId: string, approve: boolean) {
+    return this.afterWrite(this.call<void>('decideProfileChange', { userId, approve }));
+  }
+
+  async accountHistory(_actorId: string, userId: string): Promise<AccountEvent[]> {
+    const rows = await this.rows<AccountEventRow>(
+      this.client.from('account_events').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(100),
+    );
+    return rows.map(toAccountEvent);
   }
 
   async savePushToken(_userId: string, token: string, platform: string) {
@@ -308,14 +419,6 @@ export class SupabaseRepository implements Repository {
 
   async removePushToken(token: string) {
     await this.call('removePushToken', { token });
-  }
-
-  async getUser(id: string) {
-    return this.profile(id);
-  }
-
-  async listUsers() {
-    return (await this.rows<ProfileRow>(this.client.from('profiles').select('*').order('name'))).map(toUser);
   }
 
   // ---------- Complaints ----------
@@ -338,10 +441,9 @@ export class SupabaseRepository implements Repository {
     return this.call<string[]>('locationSuggestions');
   }
 
-  async createComplaint(actorId: string, input: NewComplaintInput) {
-    const c = await this.withUploads(actorId, input.attachments, (attachments) =>
-      this.call<Complaint>('createComplaint', { input: { ...input, attachments } }),
-    );
+  async createComplaint(_actorId: string, input: NewComplaintInput) {
+    const attachments = await this.uploadDrafts(input.attachments);
+    const c = await this.call<Complaint>('createComplaint', { input: { ...input, attachments } });
     this.emit();
     return (await this.sign([c]))[0];
   }
@@ -379,10 +481,9 @@ export class SupabaseRepository implements Repository {
     return this.sign(rows.map(toMessage));
   }
 
-  async sendMessage(actorId: string, complaintId: string, text: string, attachments?: AttachmentDraft[]) {
-    const m = await this.withUploads(actorId, attachments, (paths) =>
-      this.call<Message>('sendMessage', { complaintId, text, attachments: paths }),
-    );
+  async sendMessage(_actorId: string, complaintId: string, text: string, attachments?: AttachmentDraft[]) {
+    const paths = await this.uploadDrafts(attachments);
+    const m = await this.call<Message>('sendMessage', { complaintId, text, attachments: paths });
     this.emit();
     return (await this.sign([m]))[0];
   }

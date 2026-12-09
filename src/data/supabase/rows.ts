@@ -2,16 +2,42 @@
  * Database rows (snake_case) and conversion to and from the domain types.
  * Shared by the app (SupabaseRepository) and the `api` Edge Function, so both read the data the same way.
  */
-import type { AppNotification, Attachment, Broadcast, Complaint, GeoPoint, Message, PublicUser, User } from '../../domain/types';
+import type { AccountEvent, AppNotification, Attachment, Broadcast, Complaint, GeoPoint, Message, PublicUser, User } from '../../domain/types';
 
+/** The part of a profile approved members can see. */
 export interface ProfileRow {
   id: string;
-  username: string;
+  username: string | null; // legacy, unused
   name: string;
-  mobile: string;
   industry_name: string;
+  designation: User['designation'];
   plot_no: string;
+  photo_path: string | null;
   role: User['role'];
+  status: User['status'];
+  must_change_password: boolean;
+  pending_industry_name: string | null;
+  pending_membership_no: string | null;
+  created_at: string;
+  approved_at: string | null;
+  approved_by: string | null;
+}
+
+/** Contact details, readable only by the person, staff and people sharing a complaint. */
+export interface PrivateRow {
+  id: string;
+  email: string;
+  mobile: string;
+  address: string;
+  membership_no: string;
+}
+
+export interface AccountEventRow {
+  id: string;
+  user_id: string;
+  kind: AccountEvent['kind'];
+  detail: string;
+  actor_id: string | null;
   created_at: string;
 }
 
@@ -74,26 +100,69 @@ export interface BroadcastRow {
 const iso = (s: string): string => new Date(s).toISOString();
 const isoOrNull = (s: string | null): string | null => (s ? iso(s) : null);
 
-export const toUser = (r: ProfileRow): PublicUser => ({
+export const toUser = (r: ProfileRow, p?: PrivateRow | null): PublicUser => ({
   id: r.id,
-  username: r.username,
   name: r.name,
-  mobile: r.mobile,
+  email: p?.email ?? '',
+  mobile: p?.mobile ?? '',
+  address: p?.address ?? '',
+  membershipNo: p?.membership_no ?? '',
   industryName: r.industry_name,
+  designation: r.designation,
   plotNo: r.plot_no,
+  photoUri: r.photo_path,
   role: r.role,
+  status: r.status,
+  mustChangePassword: r.must_change_password,
+  pendingIndustryName: r.pending_industry_name,
+  pendingMembershipNo: r.pending_membership_no,
   createdAt: iso(r.created_at),
+  approvedAt: isoOrNull(r.approved_at),
+  approvedBy: r.approved_by,
 });
 
 export const fromUser = (u: PublicUser): ProfileRow => ({
   id: u.id,
-  username: u.username,
+  username: null,
   name: u.name,
-  mobile: u.mobile,
   industry_name: u.industryName,
+  designation: u.designation,
   plot_no: u.plotNo,
+  photo_path: u.photoUri,
   role: u.role,
+  status: u.status,
+  must_change_password: u.mustChangePassword,
+  pending_industry_name: u.pendingIndustryName,
+  pending_membership_no: u.pendingMembershipNo,
   created_at: u.createdAt,
+  approved_at: u.approvedAt,
+  approved_by: u.approvedBy,
+});
+
+export const fromUserPrivate = (u: PublicUser): PrivateRow => ({
+  id: u.id,
+  email: u.email,
+  mobile: u.mobile,
+  address: u.address,
+  membership_no: u.membershipNo,
+});
+
+export const toAccountEvent = (r: AccountEventRow): AccountEvent => ({
+  id: r.id,
+  userId: r.user_id,
+  kind: r.kind,
+  detail: r.detail,
+  actorId: r.actor_id,
+  createdAt: iso(r.created_at),
+});
+
+export const fromAccountEvent = (e: AccountEvent): AccountEventRow => ({
+  id: e.id,
+  user_id: e.userId,
+  kind: e.kind,
+  detail: e.detail,
+  actor_id: e.actorId,
+  created_at: e.createdAt,
 });
 
 export const toComplaint = (r: ComplaintRow): Complaint => ({
@@ -210,12 +279,23 @@ export const fromBroadcast = (b: Broadcast): BroadcastRow => ({
 });
 
 /** Usernames become a private sign-in email. No mail is ever sent to it. */
-export const USERNAME_EMAIL_DOMAIN = 'users.gia-connect.app';
-export const usernameToEmail = (username: string) => `${username.trim().toLowerCase()}@${USERNAME_EMAIL_DOMAIN}`;
 
 /** The api function's request and response shapes. */
 export type ApiAction =
   | 'register'
+  | 'updateProfile'
+  | 'changePassword'
+  | 'deleteAccount'
+  | 'approveMember'
+  | 'rejectMember'
+  | 'suspendMember'
+  | 'reactivateMember'
+  | 'handOverAdmin'
+  | 'stepDown'
+  | 'resetMemberPassword'
+  | 'decideProfileChange'
+  | 'uploadUrls'
+  | 'mediaUrls'
   | 'createComplaint'
   | 'joinComplaint'
   | 'addPeople'

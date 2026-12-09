@@ -1,9 +1,13 @@
+import type { Designation } from './types';
+
 export const LIMITS = {
   descriptionMin: 10,
   descriptionMax: 500,
   locationMin: 3,
   locationMax: 80,
-  passwordMin: 6,
+  passwordMin: 8,
+  addressMin: 10,
+  addressMax: 200,
   broadcastTitleMax: 60,
   broadcastBodyMax: 240,
   messageMax: 1000,
@@ -25,27 +29,71 @@ export function validateAttachments(list: { kind: string; uri: string; durationM
   return null;
 }
 
-export interface RegisterInput {
+/** Fields a member fills in about themselves. All are required. */
+export interface ProfileFields {
   name: string;
+  email: string;
   mobile: string;
   industryName: string;
+  designation: Designation;
+  membershipNo: string;
   plotNo: string;
-  username: string;
+  address: string;
+}
+
+export interface RegisterInput extends ProfileFields {
   password: string;
+  /** Profile photo taken with the front camera. */
+  photoUri: string | null;
+  /** "My details will be visible to..." must be ticked. */
+  consent: boolean;
 }
 
 export type RegisterErrors = Partial<Record<keyof RegisterInput, string>>;
 
-export function validateRegister(input: RegisterInput): RegisterErrors {
-  const e: RegisterErrors = {};
+export const DESIGNATIONS: Designation[] = ['owner', 'manager', 'staff'];
+
+export const normEmail = (s: string) => s.trim().toLowerCase();
+/** Keeps the 10 digit Indian number: drops spaces, dashes, a leading +91, 91 or 0. */
+export function normMobile(s: string): string {
+  const d = s.replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('91')) return d.slice(2);
+  if (d.length === 11 && d.startsWith('0')) return d.slice(1);
+  return d;
+}
+/** Stored form of a membership number: upper case, single spaces. */
+export const normMembership = (s: string) => s.trim().toUpperCase().replace(/\s+/g, ' ');
+/** Two membership numbers are the same when their letters and digits match ("GIA-77" = "gia 77"). */
+export const membershipKey = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+export function validateProfile(input: ProfileFields): Partial<Record<keyof ProfileFields, string>> {
+  const e: Partial<Record<keyof ProfileFields, string>> = {};
   if (input.name.trim().length < 2) e.name = 'Enter your full name';
-  if (!/^\d{10}$/.test(input.mobile.trim())) e.mobile = 'Enter a 10 digit mobile number';
-  if (!input.industryName.trim()) e.industryName = 'Enter your industry name';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normEmail(input.email))) e.email = 'Enter a valid email address';
+  if (!/^[6-9]\d{9}$/.test(normMobile(input.mobile))) e.mobile = 'Enter a 10 digit mobile number';
+  if (!input.industryName.trim()) e.industryName = 'Enter your company name';
+  if (!DESIGNATIONS.includes(input.designation)) e.designation = 'Pick your designation';
+  const mno = normMembership(input.membershipNo);
+  if (!mno) e.membershipNo = 'Enter your GIA membership number';
+  else if (mno.length > 30) e.membershipNo = 'Membership number is too long';
   if (!input.plotNo.trim()) e.plotNo = 'Enter your plot number';
-  if (!/^[a-zA-Z0-9_.]{3,20}$/.test(input.username.trim()))
-    e.username = 'Use 3 to 20 letters, numbers, dot or underscore';
-  if (input.password.length < LIMITS.passwordMin)
-    e.password = `Use at least ${LIMITS.passwordMin} characters`;
+  if (input.address.trim().length < LIMITS.addressMin) e.address = 'Enter your full address';
+  else if (input.address.trim().length > LIMITS.addressMax) e.address = `Keep it under ${LIMITS.addressMax} characters`;
+  return e;
+}
+
+export function validatePassword(pw: string): string | null {
+  if (pw.length < LIMITS.passwordMin) return `Use at least ${LIMITS.passwordMin} characters`;
+  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return 'Use letters and at least one number';
+  return null;
+}
+
+export function validateRegister(input: RegisterInput): RegisterErrors {
+  const e: RegisterErrors = { ...validateProfile(input) };
+  const pw = validatePassword(input.password);
+  if (pw) e.password = pw;
+  if (!input.photoUri) e.photoUri = 'Take a photo of yourself';
+  if (!input.consent) e.consent = 'Please agree to continue';
   return e;
 }
 

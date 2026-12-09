@@ -9,12 +9,15 @@ import { useRootNav } from '../../navigation/types';
 import { useMe } from '../../state/AuthContext';
 import { useData } from '../../state/DataContext';
 import { layout, statusColors } from '../../theme';
+import { t } from '../../i18n';
+import { needsDecision } from './People';
 
 export function DashboardScreen() {
   const me = useMe();
   const nav = useRootNav();
   const tabs = useNavigation<{ navigate: (name: string) => void }>();
-  const { complaints, loading } = useData();
+  const { complaints, loading, users } = useData();
+  const requests = users.filter(needsDecision).length;
   const count = (s: string) => complaints.filter((c) => c.status === s).length;
 
   const attention = complaints
@@ -25,8 +28,15 @@ export function DashboardScreen() {
 
   return (
     <Screen>
-      <ScreenHeader title="Dashboard" subtitle={`${me.name} · Admin`} />
+      <ScreenHeader title="Dashboard" subtitle={`${me.name} · ${t('Admin')}`} />
       <ScrollView contentContainerStyle={styles.scroll}>
+        {requests > 0 ? (
+          <Button
+            title={t(requests === 1 ? '1 person is waiting for approval' : '{n} people are waiting for approval', { n: requests })}
+            icon="user-check"
+            onPress={() => nav.navigate('People')}
+          />
+        ) : null}
         <View style={styles.grid}>
           <View style={styles.pair}>
             <StatCard label="Open" value={count('open')} color={statusColors.open.text} onPress={() => tabs.navigate('Complaints')} />
@@ -43,7 +53,7 @@ export function DashboardScreen() {
           <Button title="View hotspots" icon="map-pin" variant="secondary" style={{ flex: 1 }} onPress={() => tabs.navigate('Hotspots')} />
         </View>
 
-        <SectionTitle>Needs attention</SectionTitle>
+        <SectionTitle>{t('Needs attention')}</SectionTitle>
         {loading ? <LoadingBlock /> : null}
         {!loading && attention.length === 0 ? (
           <EmptyState icon="check-circle" title="All calm" text="No high or critical complaints are open." />
@@ -52,7 +62,7 @@ export function DashboardScreen() {
           <ComplaintCard key={c.id} complaint={c} onPress={() => open(c.id)} />
         ))}
 
-        <SectionTitle>Newest complaints</SectionTitle>
+        <SectionTitle>{t('Newest complaints')}</SectionTitle>
         {!loading && newest.length === 0 ? <EmptyState icon="inbox" title="No complaints yet" text="New complaints will show here." /> : null}
         {newest.map((c) => (
           <ComplaintCard key={c.id} complaint={c} showSeverityHint onPress={() => open(c.id)} />

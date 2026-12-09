@@ -1,24 +1,35 @@
 import { normaliseLocation } from '../domain/labels';
 import type { AppNotification, Complaint, Database, Message, User } from '../domain/types';
 
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
-/**
- * Demo accounts for Stage 1. CHANGE OR REMOVE THESE BEFORE REAL USE.
- */
-export const SEED_USERS: Omit<User, 'createdAt'>[] = [
-  { id: 'u_admin', username: 'admin', password: 'Admin@123', name: 'Vijay Gaur', mobile: '9800000001', industryName: 'GIA President Office', plotNo: 'GIA-1', role: 'admin' },
-  { id: 'u_member', username: 'member', password: 'Member@123', name: 'Anil Sharma', mobile: '9800000002', industryName: 'Sharma Auto Components', plotNo: '12-B', role: 'member' },
-  { id: 'u_moderator', username: 'moderator', password: 'Moderator@123', name: 'Ramesh Patel', mobile: '9800000003', industryName: 'Patel Engineering', plotNo: '7-A', role: 'moderator' },
-  { id: 'u_member2', username: 'member2', password: 'Member@123', name: 'Sunita Verma', mobile: '9800000004', industryName: 'Verma Plastics', plotNo: '21', role: 'member' },
-  { id: 'u_member3', username: 'member3', password: 'Member@123', name: 'Imran Khan', mobile: '9800000005', industryName: 'Khan Steel Works', plotNo: '33-C', role: 'member' },
-  { id: 'u_member4', username: 'member4', password: 'Member@123', name: 'Deepak Joshi', mobile: '9800000006', industryName: 'Joshi Packaging', plotNo: '48', role: 'member' },
+type SeedUser = Pick<User, 'id' | 'email' | 'password' | 'name' | 'mobile' | 'industryName' | 'plotNo' | 'role' | 'designation' | 'membershipNo'>;
+
+/** Demo accounts. CHANGE OR REMOVE THESE BEFORE REAL USE. Emails match the accounts on the demo server. */
+export const SEED_USERS: SeedUser[] = [
+  { id: 'u_admin', email: 'admin@users.gia-connect.app', password: 'Admin@123', name: 'Vijay Gaur', mobile: '9800000001', industryName: 'GIA President Office', plotNo: 'GIA-1', role: 'admin', designation: 'owner', membershipNo: 'GIA-DEMO-1' },
+  { id: 'u_member', email: 'member@users.gia-connect.app', password: 'Member@123', name: 'Anil Sharma', mobile: '9800000002', industryName: 'Sharma Auto Components', plotNo: '12-B', role: 'member', designation: 'owner', membershipNo: 'GIA-DEMO-2' },
+  { id: 'u_moderator', email: 'moderator@users.gia-connect.app', password: 'Moderator@123', name: 'Ramesh Patel', mobile: '9800000003', industryName: 'Patel Engineering', plotNo: '7-A', role: 'moderator', designation: 'manager', membershipNo: 'GIA-DEMO-6' },
+  { id: 'u_member2', email: 'member2@users.gia-connect.app', password: 'Member@123', name: 'Sunita Verma', mobile: '9800000004', industryName: 'Verma Plastics', plotNo: '21', role: 'member', designation: 'owner', membershipNo: 'GIA-DEMO-3' },
+  { id: 'u_member3', email: 'member3@users.gia-connect.app', password: 'Member@123', name: 'Imran Khan', mobile: '9800000005', industryName: 'Khan Steel Works', plotNo: '33-C', role: 'member', designation: 'manager', membershipNo: 'GIA-DEMO-4' },
+  { id: 'u_member4', email: 'member4@users.gia-connect.app', password: 'Member@123', name: 'Deepak Joshi', mobile: '9800000006', industryName: 'Joshi Packaging', plotNo: '48', role: 'member', designation: 'staff', membershipNo: 'GIA-DEMO-5' },
 ];
 
 export function buildSeed(nowMs: number = Date.now()): Database {
   const ago = (hours: number) => new Date(nowMs - hours * 3600_000).toISOString();
 
-  const users: User[] = SEED_USERS.map((u) => ({ ...u, createdAt: ago(24 * 30) }));
+  const users: User[] = SEED_USERS.map((u) => ({
+    ...u,
+    address: 'Govindpura Industrial Area, Bhopal',
+    photoUri: null,
+    status: 'approved',
+    mustChangePassword: false,
+    pendingIndustryName: null,
+    pendingMembershipNo: null,
+    createdAt: ago(24 * 30),
+    approvedAt: ago(24 * 30),
+    approvedBy: null,
+  }));
 
   const base = (
     c: Omit<Complaint, 'locationKey' | 'joinedByIds' | 'resolvedAt' | 'resolvedBy' | 'chatDeleted'> &
@@ -148,6 +159,7 @@ export function buildSeed(nowMs: number = Date.now()): Database {
     messages,
     notifications,
     broadcasts: [],
+    accountEvents: [],
     nextComplaintNumber: 107,
   };
 }

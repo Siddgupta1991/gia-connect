@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'rea
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, layout, shadow } from '../theme';
 import { AppText } from './AppText';
+import { t } from '../i18n';
 
 type IconName = ComponentProps<typeof Feather>['name'];
 
@@ -19,7 +20,7 @@ export function IconButton({ icon, label, onPress, color = colors.textPrimary, b
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={t(label)}
       hitSlop={4}
       style={({ pressed }) => [styles.iconBtn, pressed && { backgroundColor: '#EFEEEA' }]}
     >
@@ -62,11 +63,11 @@ export function ScreenHeader({ title, subtitle, back, right }: {
       {back ? <IconButton icon="arrow-left" label="Go back" onPress={() => nav.goBack()} /> : null}
       <View style={{ flex: 1, minWidth: 0 }}>
         <AppText variant={back ? 'sectionTitle' : 'screenTitle'} accessibilityRole="header" numberOfLines={2}>
-          {title}
+          {t(title)}
         </AppText>
         {subtitle ? (
           <AppText variant="label" color={colors.textSecondary} numberOfLines={1}>
-            {subtitle}
+            {t(subtitle)}
           </AppText>
         ) : null}
       </View>
@@ -80,7 +81,7 @@ export function Fab({ icon = 'plus', label, onPress }: { icon?: IconName; label:
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={t(label)}
       style={({ pressed }) => [styles.fab, { backgroundColor: pressed ? colors.primaryDark : colors.primary }]}
     >
       <Feather name={icon} size={28} color={colors.onPrimary} />
@@ -101,7 +102,7 @@ export function RadioRow({ label, hint, selected, disabled, onPress }: {
       disabled={disabled}
       accessibilityRole="radio"
       accessibilityState={{ checked: selected, disabled: !!disabled }}
-      accessibilityLabel={label}
+      accessibilityLabel={t(label)}
       style={({ pressed }) => [
         styles.radio,
         selected && { borderColor: colors.primary, backgroundColor: colors.primarySoft },
@@ -113,10 +114,10 @@ export function RadioRow({ label, hint, selected, disabled, onPress }: {
         {selected ? <View style={styles.radioInner} /> : null}
       </View>
       <View style={{ flex: 1 }}>
-        <AppText variant="bodyStrong">{label}</AppText>
+        <AppText variant="bodyStrong">{t(label)}</AppText>
         {hint ? (
           <AppText variant="caption" color={colors.textSecondary}>
-            {hint}
+            {t(hint)}
           </AppText>
         ) : null}
       </View>
@@ -127,7 +128,7 @@ export function RadioRow({ label, hint, selected, disabled, onPress }: {
 export function LoadingBlock() {
   return (
     <View style={{ padding: 32, alignItems: 'center' }}>
-      <AppText color={colors.textHint}>Loading...</AppText>
+      <AppText color={colors.textHint}>{t('Loading...')}</AppText>
     </View>
   );
 }

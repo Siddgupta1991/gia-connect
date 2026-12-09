@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, layout } from '../theme';
 import { AppText } from './AppText';
 import { Button } from './Button';
+import { t } from '../i18n';
 
 interface SheetProps {
   visible: boolean;
@@ -21,13 +22,13 @@ export function BottomSheet({ visible, onClose, title, children, footer, scroll 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.sheetRoot}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button">
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('Close')} accessibilityRole="button">
           <View style={styles.backdrop} />
         </Pressable>
         <View style={[styles.sheet, tall && { height: '85%' }, { paddingBottom: Math.max(insets.bottom, 16) }]}>
           <View style={styles.handle} />
           <AppText variant="sectionTitle" style={styles.sheetTitle} accessibilityRole="header">
-            {title}
+            {t(title)}
           </AppText>
           {scroll ? (
             <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
@@ -74,9 +75,9 @@ export function ConfirmDialog({
         <View style={styles.backdrop} />
         <View style={styles.dialog} accessibilityViewIsModal>
           <AppText variant="sectionTitle" accessibilityRole="header">
-            {title}
+            {t(title)}
           </AppText>
-          <AppText color={colors.textSecondary}>{message}</AppText>
+          {message ? <AppText color={colors.textSecondary}>{t(message)}</AppText> : null}
           {children}
           <View style={styles.dialogButtons}>
             <Button title={confirmLabel} variant={destructive ? 'danger' : 'primary'} onPress={onConfirm} loading={loading} />

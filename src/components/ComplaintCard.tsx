@@ -7,6 +7,7 @@ import { colors, layout, shadow } from '../theme';
 import { timeAgo } from '../utils/time';
 import { AppText } from './AppText';
 import { SeverityBadge, StatusBadge } from './Badges';
+import { t } from '../i18n';
 
 export function CategoryIcon({ category, size = 44 }: { category: CategoryId; size?: number }) {
   const cat = getCategory(category);
@@ -30,7 +31,7 @@ export function ComplaintCard({ complaint: c, onPress, showConfirmStrip, showSev
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Complaint ${complaintNo(c.number)}, ${cat.name}, ${c.subCategory} at ${c.location}`}
+      accessibilityLabel={`${t('Complaint')} ${complaintNo(c.number)}, ${t(cat.name)}, ${t('{what} at {where}', { what: t(c.subCategory), where: c.location })}`}
       style={({ pressed }) => [styles.card, pressed && { backgroundColor: '#F7F7F5' }]}
     >
       <View style={styles.body}>
@@ -38,14 +39,14 @@ export function ComplaintCard({ complaint: c, onPress, showConfirmStrip, showSev
         <View style={styles.main}>
           <View style={styles.topRow}>
             <AppText variant="label" color={colors.textHint}>
-              {complaintNo(c.number)} · {cat.name}
+              {complaintNo(c.number)} · {t(cat.name)}
             </AppText>
             <AppText variant="caption" color={colors.textHint}>
               {timeAgo(c.updatedAt)}
             </AppText>
           </View>
           <AppText variant="bodyStrong" numberOfLines={1}>
-            {c.subCategory}
+            {t(c.subCategory)}
           </AppText>
           <View style={styles.locRow}>
             <Feather name="map-pin" size={14} color={colors.textSecondary} />
@@ -71,7 +72,7 @@ export function ComplaintCard({ complaint: c, onPress, showConfirmStrip, showSev
         <View style={[styles.strip, { backgroundColor: colors.amberSoft }]}>
           <Feather name="alert-circle" size={16} color={colors.amber} />
           <AppText variant="label" color={colors.amber}>
-            Set severity
+            {t('Set severity')}
           </AppText>
         </View>
       ) : null}
@@ -79,7 +80,7 @@ export function ComplaintCard({ complaint: c, onPress, showConfirmStrip, showSev
         <View style={[styles.strip, { backgroundColor: '#EDE9FE' }]}>
           <Feather name="check-circle" size={16} color="#6D28D9" />
           <AppText variant="label" color="#6D28D9">
-            Confirm fix
+            {t('Confirm fix')}
           </AppText>
         </View>
       ) : null}

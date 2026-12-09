@@ -11,6 +11,7 @@ import { EmptyState } from './Card';
 import { ChipRow } from './Chip';
 import { ComplaintCard } from './ComplaintCard';
 import { LoadingBlock } from './Layout';
+import { t } from '../i18n';
 
 type Filter = 'all' | Status;
 const FILTERS: { value: Filter; label: string }[] = [
@@ -82,7 +83,7 @@ export function ComplaintList({ complaints, header, empty, bottomPadding = 96 }:
         ) : filter === 'all' ? (
           <EmptyState icon={empty.icon} title={empty.title} text={empty.text} />
         ) : (
-          <EmptyState icon="filter" title={`No ${STATUS_LABEL[filter].toLowerCase()} complaints`} text="Try another filter." />
+          <EmptyState icon="filter" title={t('No complaints with status {s}', { s: t(STATUS_LABEL[filter]) })} text="Try another filter." />
         )
       }
     />

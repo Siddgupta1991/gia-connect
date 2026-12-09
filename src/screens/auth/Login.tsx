@@ -3,7 +3,9 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type Text
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../../components/AppText';
 import { Button } from '../../components/Button';
+import { LanguageSwitch } from '../../components/LanguageSwitch';
 import { TextField } from '../../components/TextField';
+import { t } from '../../i18n';
 import type { RootScreenProps } from '../../navigation/types';
 import { useAuth } from '../../state/AuthContext';
 import { errorText } from '../../state/DataContext';
@@ -13,22 +15,22 @@ import { APP_VERSION } from '../../utils/appInfo';
 export function LoginScreen({ navigation }: RootScreenProps<'Login'>) {
   const { signIn } = useAuth();
   const insets = useSafeAreaInsets();
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
 
-  const canSubmit = username.trim().length > 0 && password.length > 0;
+  const canSubmit = email.trim().length > 0 && password.length > 0;
 
   const submit = async () => {
     if (!canSubmit || loading) return;
     setLoading(true);
     setError(null);
     try {
-      await signIn(username, password);
+      await signIn(email, password);
     } catch (e) {
-      // Keep the username, clear only the password.
+      // Keep the email, clear only the password.
       setPassword('');
       setError(errorText(e));
       setLoading(false);
@@ -41,40 +43,44 @@ export function LoginScreen({ navigation }: RootScreenProps<'Login'>) {
         contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24 }]}
         keyboardShouldPersistTaps="handled"
       >
+        <View style={{ alignItems: 'flex-end', marginTop: -24, marginBottom: 8 }}>
+          <LanguageSwitch />
+        </View>
         <View style={styles.logo}>
           <AppText style={{ fontFamily: fonts.bold, fontSize: 32, lineHeight: 40 }} color={colors.onPrimary}>
             G
           </AppText>
         </View>
         <AppText variant="screenTitle" accessibilityRole="header">
-          Welcome to GIA Connect
+          {t('Welcome to GIA Connect')}
         </AppText>
         <AppText color={colors.textSecondary} style={{ marginBottom: 24 }}>
-          Sign in to raise and track complaints
+          {t('Sign in to raise and track complaints')}
         </AppText>
 
         <View style={styles.form}>
           <TextField
-            label="Username"
-            value={username}
-            onChangeText={(t) => {
-              setUsername(t);
+            label="Email"
+            value={email}
+            onChangeText={(v) => {
+              setEmail(v);
               setError(null);
             }}
             autoCapitalize="none"
             autoCorrect={false}
-            autoComplete="username"
+            keyboardType="email-address"
+            autoComplete="email"
             textContentType="username"
             returnKeyType="next"
             onSubmitEditing={() => passwordRef.current?.focus()}
-            placeholder="Your username"
+            placeholder={t('you@example.com')}
           />
           <TextField
             ref={passwordRef}
             label="Password"
             value={password}
-            onChangeText={(t) => {
-              setPassword(t);
+            onChangeText={(v) => {
+              setPassword(v);
               setError(null);
             }}
             secureToggle
@@ -83,7 +89,7 @@ export function LoginScreen({ navigation }: RootScreenProps<'Login'>) {
             textContentType="password"
             returnKeyType="go"
             onSubmitEditing={submit}
-            placeholder="Your password"
+            placeholder={t('Your password')}
           />
           {error ? (
             <View style={styles.error} accessibilityLiveRegion="assertive">
@@ -93,12 +99,17 @@ export function LoginScreen({ navigation }: RootScreenProps<'Login'>) {
             </View>
           ) : null}
           <Button title="Sign in" onPress={submit} disabled={!canSubmit} loading={loading} />
-          <Button title="Create a new account" variant="text" onPress={() => navigation.navigate('CreateAccount')} />
+          <Button title="Forgot password?" variant="text" onPress={() => navigation.navigate('ForgotPassword', { email: email.trim() })} />
+          <View style={styles.divider} />
+          <AppText color={colors.textSecondary} center>
+            {t('New to GIA Connect?')}
+          </AppText>
+          <Button title="Create a new account" variant="secondary" icon="user-plus" onPress={() => navigation.navigate('CreateAccount')} />
         </View>
 
         <View style={{ flex: 1 }} />
         <AppText variant="caption" color={colors.textHint} center style={{ marginTop: 32 }}>
-          GIA Connect version {APP_VERSION}
+          {t('GIA Connect version {v}', { v: APP_VERSION })}
         </AppText>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -118,4 +129,5 @@ const styles = StyleSheet.create({
   },
   form: { gap: 12 },
   error: { backgroundColor: colors.dangerSoft, borderRadius: 10, padding: 12 },
+  divider: { height: 1, backgroundColor: colors.border, marginVertical: 8 },
 });

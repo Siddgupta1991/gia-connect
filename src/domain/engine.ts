@@ -3,7 +3,9 @@
  * Every function mutates the `db` it receives; the repository passes in a copy and saves it.
  * All permission checks live here so that screens cannot bypass them.
  */
+import { getActiveActor } from './accounts';
 import { getCategory } from './categories';
+import { DomainError } from './errors';
 import { firstName, normaliseLocation, SEVERITY_LABEL, STATUS_LABEL } from './labels';
 import { transitionKind } from './lifecycle';
 import * as N from './notifications';
@@ -27,20 +29,10 @@ import {
   validateDescription,
   validateGeo,
   validateLocation,
-  validateRegister,
-  type RegisterInput,
 } from './validation';
 import { canAddPeople, canChat, canViewComplaint, isInThread, unique } from './visibility';
 
-export class DomainError extends Error {
-  constructor(
-    message: string,
-    public field?: string,
-  ) {
-    super(message);
-    this.name = 'DomainError';
-  }
-}
+export { DomainError };
 
 export interface Ctx {
   now: () => string;
@@ -80,36 +72,6 @@ function actorLabel(actor: User): string {
 function joinNames(names: string[]): string {
   if (names.length <= 1) return names.join('');
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
-// ---------- Auth ----------
-
-export function login(db: Database, username: string, password: string): User {
-  const u = db.users.find((x) => x.username.toLowerCase() === username.trim().toLowerCase());
-  if (!u || u.password !== password) throw new DomainError('Wrong username or password');
-  return u;
-}
-
-export function register(db: Database, ctx: Ctx, input: RegisterInput): User {
-  const errors = validateRegister(input);
-  const first = Object.entries(errors)[0];
-  if (first) throw new DomainError(first[1] as string, first[0]);
-  const username = input.username.trim();
-  if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase()))
-    throw new DomainError('This username is already taken', 'username');
-  const user: User = {
-    id: ctx.id(),
-    username,
-    password: input.password,
-    name: input.name.trim(),
-    mobile: input.mobile.trim(),
-    industryName: input.industryName.trim(),
-    plotNo: input.plotNo.trim(),
-    role: 'member', // New accounts are always members.
-    createdAt: ctx.now(),
-  };
-  db.users.push(user);
-  return user;
 }
 
 // ---------- Complaints ----------
@@ -154,7 +116,7 @@ export function allAttachmentUris(db: Database): string[] {
 }
 
 export function createComplaint(db: Database, ctx: Ctx, actorId: string, input: NewComplaintInput): Complaint {
-  const actor = getUser(db, actorId);
+  const actor = getActiveActor(db, actorId);
   const cat = getCategory(input.category);
   if (!cat.subCategories.includes(input.subCategory)) throw new DomainError('Pick a sub category', 'subCategory');
   const locErr = validateLocation(input.location);
@@ -202,7 +164,7 @@ export function createComplaint(db: Database, ctx: Ctx, actorId: string, input: 
 
 /** "Me too". Any member may join an active complaint found by the duplicate check. */
 export function joinComplaint(db: Database, ctx: Ctx, actorId: string, complaintId: string): Complaint {
-  const actor = getUser(db, actorId);
+  const actor = getActiveActor(db, actorId);
   const c = db.complaints.find((x) => x.id === complaintId);
   if (!c) throw new DomainError('Complaint not found');
   if (c.status === 'resolved') throw new DomainError('This complaint is already resolved');
@@ -215,10 +177,10 @@ export function joinComplaint(db: Database, ctx: Ctx, actorId: string, complaint
 }
 
 export function addPeople(db: Database, ctx: Ctx, actorId: string, complaintId: string, userIds: string[]): string[] {
-  const actor = getUser(db, actorId);
+  const actor = getActiveActor(db, actorId);
   const c = getComplaintFor(db, actor, complaintId);
   if (!canAddPeople(actor, c)) throw new DomainError('You cannot add people to this complaint');
-  const added = unique(userIds).filter((id) => db.users.some((u) => u.id === id) && !isInThread(id, c));
+  const added = unique(userIds).filter((id) => db.users.some((u) => u.id === id && u.status === 'approved') && !isInThread(id, c));
   if (added.length === 0) throw new DomainError('Pick at least one new person');
   joinAsWorker(actor, c);
   c.participantIds.push(...added);
@@ -230,7 +192,7 @@ export function addPeople(db: Database, ctx: Ctx, actorId: string, complaintId: 
 }
 
 export function setSeverity(db: Database, ctx: Ctx, actorId: string, complaintId: string, severity: Severity) {
-  const actor = getUser(db, actorId);
+  const actor = getActiveActor(db, actorId);
   const c = getComplaintFor(db, actor, complaintId);
   if (actor.role !== 'admin') throw new DomainError('Only the admin can set severity');
   if (c.status === 'resolved') throw new DomainError('This complaint is already resolved');
@@ -244,7 +206,7 @@ export function setSeverity(db: Database, ctx: Ctx, actorId: string, complaintId
 
 /** Work moves: Open to In progress, In progress to Fixed. */
 export function changeStatus(db: Database, ctx: Ctx, actorId: string, complaintId: string, to: Status) {
-  const actor = getUser(db, actorId);
+  const actor = getActiveActor(db, actorId);
   const c = getComplaintFor(db, actor, complaintId);
   const kind = transitionKind(actor, c, to);
   if (kind === 'confirm' || kind === 'force_resolve') return resolveComplaint(db, ctx, actorId, complaintId);
@@ -258,7 +220,7 @@ export function changeStatus(db: Database, ctx: Ctx, actorId: string, complaintI
 }
 
 export function reopenComplaint(db: Database, ctx: Ctx, actorId: string, complaintId: string, reason: string) {
-  const actor = getUser(db, actorId);
+  const actor = getActiveActor(db, actorId);
   const c = getComplaintFor(db, actor, complaintId);
   if (transitionKind(actor, c, 'in_progress') !== 'reopen') throw new DomainError('This complaint cannot be reopened');
   const why = reason.trim();
@@ -274,7 +236,7 @@ export function reopenComplaint(db: Database, ctx: Ctx, actorId: string, complai
  * The entire chat (text and system messages) is hard deleted. The complaint record stays.
  */
 export function resolveComplaint(db: Database, ctx: Ctx, actorId: string, complaintId: string) {
-  const actor = getUser(db, actorId);
+  const actor = getActiveActor(db, actorId);
   const c = getComplaintFor(db, actor, complaintId);
   const kind = transitionKind(actor, c, 'resolved');
   if (kind !== 'confirm' && kind !== 'force_resolve') throw new DomainError('You cannot resolve this complaint');
@@ -296,7 +258,7 @@ export function sendMessage(
   text: string,
   drafts: AttachmentDraft[] = [],
 ): Message {
-  const actor = getUser(db, actorId);
+  const actor = getActiveActor(db, actorId);
   const c = getComplaintFor(db, actor, complaintId);
   if (!canChat(actor, c)) throw new DomainError('This chat is closed');
   const body = text.trim();
@@ -343,7 +305,7 @@ export function broadcastRecipients(db: Database, actorId: string, input: Broadc
 }
 
 export function sendBroadcast(db: Database, ctx: Ctx, actorId: string, input: BroadcastInput): Broadcast {
-  const actor = getUser(db, actorId);
+  const actor = getActiveActor(db, actorId);
   if (actor.role !== 'admin') throw new DomainError('Only the admin can send notifications');
   const title = input.title.trim();
   const body = input.body.trim();

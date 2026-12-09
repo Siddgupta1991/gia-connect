@@ -13,6 +13,7 @@ import { useMe } from '../../state/AuthContext';
 import { useData } from '../../state/DataContext';
 import { colors, layout } from '../../theme';
 import { timeAgo } from '../../utils/time';
+import { t } from '../../i18n';
 
 /** Read counts per broadcast, refreshed whenever data changes. */
 export function useReadCounts(broadcasts: Broadcast[]) {
@@ -64,7 +65,7 @@ export function SentHistoryScreen({ navigation }: RootScreenProps<'SentHistory'>
               <View style={styles.meta}>
                 <Feather name="users" size={14} color={colors.textSecondary} />
                 <AppText variant="label" color={colors.textSecondary}>
-                  {AUDIENCE_LABEL[item.audience]} · {item.recipientIds.length} sent
+                  {t(AUDIENCE_LABEL[item.audience])} · {t('{n} sent', { n: item.recipientIds.length })}
                 </AppText>
                 <Feather name="eye" size={14} color={colors.primary} style={{ marginLeft: 8 }} />
                 <AppText variant="label" color={colors.primaryDark}>

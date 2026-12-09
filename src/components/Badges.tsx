@@ -3,13 +3,14 @@ import { ROLE_LABEL, SEVERITY_LABEL, STATUS_LABEL } from '../domain/labels';
 import type { Role, Severity, Status } from '../domain/types';
 import { colors, severityColors, statusColors } from '../theme';
 import { AppText } from './AppText';
+import { t } from '../i18n';
 
 export function StatusBadge({ status }: { status: Status }) {
   const c = statusColors[status];
   return (
-    <View style={[styles.pill, { backgroundColor: c.bg }]} accessibilityLabel={`Status ${STATUS_LABEL[status]}`}>
+    <View style={[styles.pill, { backgroundColor: c.bg }]} accessibilityLabel={t('Status {s}', { s: t(STATUS_LABEL[status]) })}>
       <AppText variant="label" color={c.text}>
-        {STATUS_LABEL[status]}
+        {t(STATUS_LABEL[status])}
       </AppText>
     </View>
   );
@@ -17,9 +18,9 @@ export function StatusBadge({ status }: { status: Status }) {
 
 export function SeverityBadge({ severity }: { severity: Severity | null }) {
   const color = severityColors[severity ?? 'none'];
-  const label = severity ? SEVERITY_LABEL[severity] : 'Not set';
+  const label = t(severity ? SEVERITY_LABEL[severity] : 'Not set');
   return (
-    <View style={[styles.pill, styles.outline]} accessibilityLabel={`Severity ${label}`}>
+    <View style={[styles.pill, styles.outline]} accessibilityLabel={t('Severity {s}', { s: label })}>
       <View style={[styles.dot, { backgroundColor: color }]} />
       <AppText variant="label" color={colors.textSecondary}>
         {label}
@@ -34,7 +35,7 @@ export function RoleTag({ role }: { role: Role }) {
   return (
     <View style={[styles.pill, { backgroundColor: soft }]}>
       <AppText variant="label" color={fg}>
-        {ROLE_LABEL[role]}
+        {t(ROLE_LABEL[role])}
       </AppText>
     </View>
   );

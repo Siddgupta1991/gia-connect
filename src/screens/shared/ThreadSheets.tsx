@@ -15,6 +15,7 @@ import { isInThread } from '../../domain/visibility';
 import { useMe } from '../../state/AuthContext';
 import { errorText, useData } from '../../state/DataContext';
 import { colors, severityColors } from '../../theme';
+import { t } from '../../i18n';
 
 export function AddPeopleSheet({ complaint, visible, onClose }: { complaint: Complaint; visible: boolean; onClose: () => void }) {
   const me = useMe();
@@ -32,7 +33,7 @@ export function AddPeopleSheet({ complaint, visible, onClose }: { complaint: Com
     setLoading(true);
     try {
       const n = await repo.addPeople(me.id, complaint.id, selected);
-      toast(`Added ${n} ${n === 1 ? 'person' : 'people'}`);
+      toast(t(n === 1 ? 'Added {n} person' : 'Added {n} people', { n }));
       onClose();
     } catch (e) {
       toast(errorText(e), 'error');
@@ -92,7 +93,7 @@ export function SeverityStatusSheet({ complaint, visible, onClose }: { complaint
       {isAdmin ? (
         <View style={{ gap: 8 }}>
           <AppText variant="label" color={colors.textSecondary}>
-            Severity
+            {t('Severity')}
           </AppText>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {SEVERITIES.map((s) => (
@@ -103,7 +104,7 @@ export function SeverityStatusSheet({ complaint, visible, onClose }: { complaint
       ) : null}
       <View style={{ gap: 8 }}>
         <AppText variant="label" color={colors.textSecondary}>
-          Status
+          {t('Status')}
         </AppText>
         {rows.map((s) => {
           const current = s === complaint.status;

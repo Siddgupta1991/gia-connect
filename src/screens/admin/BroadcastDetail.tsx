@@ -11,6 +11,7 @@ import { useData } from '../../state/DataContext';
 import { colors, layout } from '../../theme';
 import { formatDateTime } from '../../utils/time';
 import { useReadCounts } from './SentHistory';
+import { t } from '../../i18n';
 
 export function BroadcastDetailScreen({ route }: RootScreenProps<'BroadcastDetail'>) {
   const { broadcasts, userById, complaints } = useData();
@@ -37,7 +38,7 @@ export function BroadcastDetailScreen({ route }: RootScreenProps<'BroadcastDetai
           <AppText variant="sectionTitle">{b.title}</AppText>
           <AppText>{b.body}</AppText>
           <AppText variant="caption" color={colors.textHint}>
-            Sent {formatDateTime(b.createdAt)} to {AUDIENCE_LABEL[b.audience].toLowerCase()}
+            {t('Sent {when} to: {who}', { when: formatDateTime(b.createdAt), who: t(AUDIENCE_LABEL[b.audience]) })}
             {complaint ? ` (${complaintNo(complaint.number)})` : ''}
           </AppText>
         </Card>

@@ -1,5 +1,12 @@
-/** Reads a picked file (a blob: url in the browser) so it can be uploaded. */
-export async function readUpload(uri: string): Promise<ArrayBuffer> {
-  const res = await fetch(uri);
-  return res.arrayBuffer();
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { JPEG_QUALITY, videoMime, type PreparedUpload } from './uploadTypes';
+
+/** Browser version of prepareUpload: picked files are blob: urls. */
+export async function prepareUpload(file: { kind: 'image' | 'video'; uri: string; width: number }, maxWidth: number): Promise<PreparedUpload> {
+  if (file.kind === 'video') return { bytes: await (await fetch(file.uri)).arrayBuffer(), mime: videoMime(file.uri) };
+  const ctx = ImageManipulator.manipulate(file.uri);
+  if (!file.width || file.width > maxWidth) ctx.resize({ width: maxWidth });
+  const image = await ctx.renderAsync();
+  const out = await image.saveAsync({ compress: JPEG_QUALITY, format: SaveFormat.JPEG });
+  return { bytes: await (await fetch(out.uri)).arrayBuffer(), mime: 'image/jpeg' };
 }

@@ -17,6 +17,7 @@ import { useMe } from '../../state/AuthContext';
 import { errorText } from '../../state/DataContext';
 import { colors, layout } from '../../theme';
 import { timeAgo } from '../../utils/time';
+import { t } from '../../i18n';
 
 export function SimilarReportsScreen({ navigation, route }: RootScreenProps<'SimilarReports'>) {
   const { draft } = route.params;
@@ -37,7 +38,7 @@ export function SimilarReportsScreen({ navigation, route }: RootScreenProps<'Sim
     setBusy(c.id);
     try {
       await repo.joinComplaint(me.id, c.id);
-      toast(`You joined ${complaintNo(c.number)}`);
+      toast(t('You joined {n}', { n: complaintNo(c.number) }));
       openThread(c.id);
     } catch (e) {
       toast(errorText(e), 'error');
@@ -49,7 +50,7 @@ export function SimilarReportsScreen({ navigation, route }: RootScreenProps<'Sim
     setBusy('new');
     try {
       const c = await repo.createComplaint(me.id, draft);
-      toast(`Complaint ${complaintNo(c.number)} raised`);
+      toast(t('Complaint {n} raised', { n: complaintNo(c.number) }));
       openThread(c.id);
     } catch (e) {
       toast(errorText(e), 'error');
@@ -62,7 +63,7 @@ export function SimilarReportsScreen({ navigation, route }: RootScreenProps<'Sim
       <ScreenHeader title="Someone already reported this" back />
       <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}>
         <AppText color={colors.textSecondary}>
-          These open complaints are for the same problem at the same place. Join one so the team sees how many people are affected.
+          {t('These open complaints are for the same problem at the same place. Join one so the team sees how many people are affected.')}
         </AppText>
         {matches === null ? <LoadingBlock /> : null}
         {matches?.map((c) => (
@@ -73,7 +74,7 @@ export function SimilarReportsScreen({ navigation, route }: RootScreenProps<'Sim
                 <AppText variant="label" color={colors.textHint}>
                   {complaintNo(c.number)} · raised {timeAgo(c.createdAt)}
                 </AppText>
-                <AppText variant="bodyStrong">{c.subCategory}</AppText>
+                <AppText variant="bodyStrong">{t(c.subCategory)}</AppText>
                 <AppText variant="label" color={colors.textSecondary}>
                   {c.location}
                 </AppText>

@@ -4,6 +4,7 @@ import { Animated, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { AppText } from './AppText';
+import { t } from '../i18n';
 
 type Kind = 'success' | 'error' | 'info';
 interface ToastState {
@@ -25,7 +26,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const show = useCallback((text: string, kind: Kind = 'success') => {
-    setToast({ id: Date.now(), text, kind });
+    setToast({ id: Date.now(), text: t(text), kind });
   }, []);
 
   useEffect(() => {

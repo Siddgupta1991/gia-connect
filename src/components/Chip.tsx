@@ -2,6 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { colors, fonts } from '../theme';
 import { AppText } from './AppText';
+import { t } from '../i18n';
 
 interface ChipProps {
   label: string;
@@ -17,7 +18,7 @@ export function Chip({ label, selected, onPress, dotColor, icon }: ChipProps) {
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: !!selected }}
-      accessibilityLabel={label}
+      accessibilityLabel={t(label)}
       style={({ pressed }) => [
         styles.chip,
         selected && styles.selected,
@@ -31,7 +32,7 @@ export function Chip({ label, selected, onPress, dotColor, icon }: ChipProps) {
         style={{ fontFamily: selected ? fonts.semibold : fonts.medium, fontSize: 14 }}
         color={selected ? colors.primaryDark : colors.textSecondary}
       >
-        {label}
+        {t(label)}
       </AppText>
     </Pressable>
   );

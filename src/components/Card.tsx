@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { colors, layout, shadow } from '../theme';
 import { AppText } from './AppText';
+import { t } from '../i18n';
 
 export function Card({ children, style, onPress, accessibilityLabel }: {
   children: ReactNode;
@@ -27,11 +28,11 @@ export function Card({ children, style, onPress, accessibilityLabel }: {
 
 export function StatCard({ label, value, color, onPress }: { label: string; value: number; color: string; onPress?: () => void }) {
   return (
-    <Card style={styles.stat} onPress={onPress} accessibilityLabel={`${value} ${label}`}>
+    <Card style={styles.stat} onPress={onPress} accessibilityLabel={`${value} ${t(label)}`}>
       <View style={[styles.statBar, { backgroundColor: color }]} />
       <AppText style={styles.statValue}>{value}</AppText>
       <AppText variant="label" color={colors.textSecondary} numberOfLines={1}>
-        {label}
+        {t(label)}
       </AppText>
     </Card>
   );
@@ -44,11 +45,11 @@ export function EmptyState({ icon, title, text }: { icon: ComponentProps<typeof 
         <Feather name={icon} size={28} color={colors.primary} />
       </View>
       <AppText variant="sectionTitle" center>
-        {title}
+        {t(title)}
       </AppText>
       {text ? (
         <AppText color={colors.textSecondary} center>
-          {text}
+          {t(text)}
         </AppText>
       ) : null}
     </View>

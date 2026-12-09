@@ -7,6 +7,7 @@ import { AppText } from './AppText';
 import { Avatar } from './Avatar';
 import { RoleTag } from './Badges';
 import { EmptyState } from './Card';
+import { t } from '../i18n';
 
 interface Props {
   people: PublicUser[];
@@ -18,9 +19,9 @@ interface Props {
 export function PeoplePicker({ people, selected, onChange }: Props) {
   const [q, setQ] = useState('');
   const shown = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    if (!t) return people;
-    return people.filter((p) => p.name.toLowerCase().includes(t) || p.industryName.toLowerCase().includes(t));
+    const needle = q.trim().toLowerCase();
+    if (!needle) return people;
+    return people.filter((p) => p.name.toLowerCase().includes(needle) || p.industryName.toLowerCase().includes(needle));
   }, [people, q]);
 
   const toggle = (id: string) =>
@@ -33,15 +34,15 @@ export function PeoplePicker({ people, selected, onChange }: Props) {
         <TextInput
           value={q}
           onChangeText={setQ}
-          placeholder="Search by name or industry"
+          placeholder={t('Search by name or industry')}
           placeholderTextColor={colors.textHint}
-          accessibilityLabel="Search by name or industry"
+          accessibilityLabel={t('Search by name or industry')}
           maxFontSizeMultiplier={MAX_FONT_SCALE}
           style={styles.input}
           autoCorrect={false}
         />
         {q ? (
-          <Pressable onPress={() => setQ('')} accessibilityRole="button" accessibilityLabel="Clear search" style={styles.clear}>
+          <Pressable onPress={() => setQ('')} accessibilityRole="button" accessibilityLabel={t('Clear search')} style={styles.clear}>
             <Feather name="x" size={18} color={colors.textSecondary} />
           </Pressable>
         ) : null}

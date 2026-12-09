@@ -3,6 +3,7 @@ import { useState, type ComponentRef, type Ref } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { colors, fonts, layout, MAX_FONT_SCALE } from '../theme';
 import { AppText } from './AppText';
+import { t, tOpt } from '../i18n';
 
 interface Props extends TextInputProps {
   label: string;
@@ -22,7 +23,7 @@ export function TextField({ label, helper, error, counter, secureToggle, multili
   return (
     <View style={styles.wrap}>
       <AppText variant="label" color={colors.textSecondary}>
-        {label}
+        {t(label)}
       </AppText>
       <View
         style={[
@@ -35,7 +36,8 @@ export function TextField({ label, helper, error, counter, secureToggle, multili
         <TextInput
           {...rest}
           ref={ref}
-          accessibilityLabel={label}
+          accessibilityLabel={t(label)}
+          placeholder={tOpt(rest.placeholder) ?? undefined}
           placeholderTextColor={colors.textHint}
           maxFontSizeMultiplier={MAX_FONT_SCALE}
           multiline={multiline}
@@ -55,7 +57,7 @@ export function TextField({ label, helper, error, counter, secureToggle, multili
           <Pressable
             onPress={() => setHidden((h) => !h)}
             accessibilityRole="button"
-            accessibilityLabel={hidden ? 'Show password' : 'Hide password'}
+            accessibilityLabel={t(hidden ? 'Show password' : 'Hide password')}
             hitSlop={8}
             style={styles.eye}
           >
@@ -67,11 +69,11 @@ export function TextField({ label, helper, error, counter, secureToggle, multili
         <View style={{ flex: 1 }}>
           {error ? (
             <AppText variant="caption" color={colors.danger} accessibilityLiveRegion="polite">
-              {error}
+              {t(error)}
             </AppText>
           ) : helper ? (
             <AppText variant="caption" color={colors.textHint}>
-              {helper}
+              {t(helper)}
             </AppText>
           ) : null}
         </View>

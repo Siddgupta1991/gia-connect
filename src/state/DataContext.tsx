@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { repo } from '../data';
 import type { AppNotification, Broadcast, Complaint, Message, PublicUser } from '../domain/types';
 import { useMe } from './AuthContext';
+import { t } from '../i18n';
 
 interface DataValue {
   loading: boolean;
@@ -100,6 +101,6 @@ export function useMessages(complaintId: string): { messages: Message[]; loading
 
 /** Turns any thrown error into a short message for the user. */
 export function errorText(e: unknown): string {
-  if (e instanceof Error && e.message) return e.message;
-  return 'Something went wrong. Please try again.';
+  if (e instanceof Error && e.message) return t(e.message);
+  return t('Something went wrong. Please try again.');
 }

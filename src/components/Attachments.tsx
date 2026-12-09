@@ -10,6 +10,7 @@ import { colors } from '../theme';
 import { AppText } from './AppText';
 import { BottomSheet } from './Overlays';
 import { useToast } from './Toast';
+import { t } from '../i18n';
 
 type Media = Attachment | AttachmentDraft;
 
@@ -44,7 +45,7 @@ export function AttachSheet({
     setTimeout(async () => {
       try {
         const { drafts, tooLong } = await pickMedia(source, remaining);
-        if (tooLong > 0) toast(`Videos must be ${LIMITS.videoMaxSeconds} seconds or shorter`, 'error');
+        if (tooLong > 0) toast(t('Videos must be {s} seconds or shorter', { s: LIMITS.videoMaxSeconds }), 'error');
         if (drafts.length > 0) onPicked(drafts);
       } catch (e) {
         toast(e instanceof PickError ? e.message : 'Something went wrong', 'error');
@@ -164,12 +165,12 @@ export function MediaViewer({ item, onClose }: { item: Media; onClose: () => voi
         {item.kind === 'video' ? (
           <VideoPlayerView uri={item.uri} />
         ) : (
-          <Image source={{ uri: item.uri }} style={styles.full} resizeMode="contain" accessibilityLabel="Photo" />
+          <Image source={{ uri: item.uri }} style={styles.full} resizeMode="contain" accessibilityLabel={t('Photo')} />
         )}
         <Pressable
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel={t('Close')}
           style={[styles.close, { top: insets.top + 8 }]}
         >
           <Feather name="x" size={24} color={colors.onPrimary} />
@@ -183,7 +184,7 @@ function VideoPlayerView({ uri }: { uri: string }) {
   const player = useVideoPlayer(uri, (p) => {
     p.play();
   });
-  return <VideoView player={player} style={styles.full} nativeControls contentFit="contain" accessibilityLabel="Video" />;
+  return <VideoView player={player} style={styles.full} nativeControls contentFit="contain" accessibilityLabel={t('Video')} />;
 }
 
 const styles = StyleSheet.create({

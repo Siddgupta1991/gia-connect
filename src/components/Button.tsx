@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { colors, fonts, layout, MAX_FONT_SCALE } from '../theme';
 import { AppText } from './AppText';
+import { t } from '../i18n';
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'text';
 
@@ -30,7 +31,7 @@ export function Button({ title, onPress, variant = 'primary', disabled, loading,
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={t(title)}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: !!inactive, busy: !!loading }}
       disabled={inactive}
@@ -63,7 +64,7 @@ export function Button({ title, onPress, variant = 'primary', disabled, loading,
             numberOfLines={2}
             center
           >
-            {title}
+            {t(title)}
           </AppText>
         </View>
       )}

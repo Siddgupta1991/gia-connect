@@ -4,7 +4,6 @@ import { FlatList, KeyboardAvoidingView, Pressable, StyleSheet, TextInput, View 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../../components/AppText';
 import { AttachSheet, DraftStrip, MediaGallery } from '../../components/Attachments';
-import { Avatar } from '../../components/Avatar';
 import { SeverityBadge, StatusBadge } from '../../components/Badges';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -28,6 +27,8 @@ import { colors, fonts, layout, MAX_FONT_SCALE } from '../../theme';
 import { accuracyText, openInMaps } from '../../utils/maps';
 import { formatDate, formatDateTime } from '../../utils/time';
 import { AddPeopleSheet, SeverityStatusSheet } from './ThreadSheets';
+import { t } from '../../i18n';
+import { CallButton, PersonRow } from './Directory';
 
 type Action = 'severity' | 'status' | 'people' | 'resolve';
 
@@ -45,8 +46,8 @@ export function ComplaintThreadScreen({ navigation, route }: RootScreenProps<'Co
           <LoadingBlock />
         ) : (
           <View style={{ padding: 24, gap: 8 }}>
-            <AppText variant="sectionTitle">Complaint not available</AppText>
-            <AppText color={colors.textSecondary}>It may have been removed, or you are not part of it.</AppText>
+            <AppText variant="sectionTitle">{t('Complaint not available')}</AppText>
+            <AppText color={colors.textSecondary}>{t('It may have been removed, or you are not part of it.')}</AppText>
           </View>
         )}
       </Screen>
@@ -101,7 +102,7 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
     setBusyResolve(true);
     try {
       await repo.resolveComplaint(me.id, c.id);
-      toast(`${complaintNo(c.number)} resolved. Chat deleted.`);
+      toast(t('{n} resolved. Chat deleted.', { n: complaintNo(c.number) }));
       setResolving(false);
     } catch (e) {
       toast(errorText(e), 'error');
@@ -114,7 +115,7 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
     setReopening(true);
     try {
       await repo.reopenComplaint(me.id, c.id, reason);
-      toast(`${complaintNo(c.number)} was reopened`);
+      toast(t('{n} was reopened', { n: complaintNo(c.number) }));
       setReopenOpen(false);
       setReason('');
     } catch (e) {
@@ -131,9 +132,9 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
         <CategoryIcon category={c.category} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <AppText variant="label" color={colors.textSecondary}>
-            {cat.name} · raised {formatDate(c.createdAt)} by {userById(c.createdBy)?.name ?? 'a member'}
+            {t(cat.name)} · {t('raised {when} by {who}', { when: formatDate(c.createdAt), who: userById(c.createdBy)?.name ?? t('a member') })}
           </AppText>
-          <AppText variant="sectionTitle">{c.subCategory}</AppText>
+          <AppText variant="sectionTitle">{t(c.subCategory)}</AppText>
           <View style={styles.locRow}>
             <Feather name="map-pin" size={14} color={colors.textSecondary} />
             <AppText variant="label" color={colors.textSecondary} style={{ flex: 1 }}>
@@ -144,7 +145,7 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
             <Pressable
               onPress={() => c.geo && openInMaps(c.geo).catch(() => toast('Could not open maps', 'error'))}
               accessibilityRole="link"
-              accessibilityLabel="Open the exact spot in Maps"
+              accessibilityLabel={t('Open the exact spot in Maps')}
               hitSlop={8}
               style={styles.mapLink}
             >
@@ -162,30 +163,24 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
       </Card>
       <View style={{ gap: 8 }}>
         <AppText variant="label" color={colors.textSecondary}>
-          People in this issue
+          {t('People in this issue')}
         </AppText>
-        <View style={styles.avatars}>
-          {people.slice(0, 8).map((id, i) => {
+        <View>
+          {people.map((id) => {
             const u = userById(id);
-            return (
-              <View key={id} style={{ marginLeft: i === 0 ? 0 : -10 }}>
-                <Avatar name={u?.name ?? '?'} size={36} ring />
-              </View>
-            );
+            if (!u) return null;
+            return <PersonRow key={id} person={u} sub={`${u.industryName} · ${t('Plot {p}', { p: u.plotNo })}`} right={id === me.id ? null : <CallButton person={u} />} />;
           })}
-          <AppText variant="label" color={colors.textSecondary} style={{ marginLeft: 8, flex: 1 }} numberOfLines={2}>
-            {people.map((id) => userById(id)?.name.split(' ')[0] ?? '?').join(', ')}
-          </AppText>
         </View>
         {c.joinedByIds.length > 0 ? (
           <AppText variant="caption" color={colors.textSecondary}>
-            {c.joinedByIds.length} more {c.joinedByIds.length === 1 ? 'member' : 'members'} reported the same problem
+            {t(c.joinedByIds.length === 1 ? '{n} more member reported the same problem' : '{n} more members reported the same problem', { n: c.joinedByIds.length })}
           </AppText>
         ) : null}
       </View>
       {!resolved ? (
         <AppText variant="label" color={colors.textHint} center style={{ marginTop: 8 }}>
-          Chat is private to the people in this issue and the admin
+          {t('Chat is private to the people in this issue and the admin')}
         </AppText>
       ) : null}
     </View>
@@ -217,20 +212,20 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
                   <View style={styles.deleted}>
                     <Feather name="trash-2" size={18} color={colors.textSecondary} />
                     <AppText color={colors.textSecondary} style={{ flex: 1 }}>
-                      This conversation was deleted because the issue was resolved.
+                      {t('This conversation was deleted because the issue was resolved.')}
                     </AppText>
                   </View>
                   <Card style={{ gap: 6 }}>
                     <View style={styles.locRow}>
                       <Feather name="check-circle" size={18} color={colors.success} />
-                      <AppText variant="bodyStrong">Resolved</AppText>
+                      <AppText variant="bodyStrong">{t('Resolved')}</AppText>
                     </View>
                     <AppText color={colors.textSecondary}>
                       By {userById(c.resolvedBy)?.name ?? 'the team'}
                       {c.resolvedAt ? ` on ${formatDateTime(c.resolvedAt)}` : ''}
                     </AppText>
                     <AppText variant="caption" color={colors.textSecondary}>
-                      If the problem comes back, please raise a new complaint.
+                      {t('If the problem comes back, please raise a new complaint.')}
                     </AppText>
                   </Card>
                 </View>
@@ -267,7 +262,7 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
         {c.status === 'fixed' && isComplainant ? (
           <View style={styles.fixedBar}>
             <AppText variant="bodyStrong" color="#5B21B6">
-              The team marked this as fixed
+              {t('The team marked this as fixed')}
             </AppText>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Button title="Confirm fix" style={{ flex: 1 }} compact onPress={() => navigation.navigate('ConfirmFix', { id: c.id })} />
@@ -279,7 +274,7 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
         {canChat(me, c) ? <Composer complaintId={c.id} bottomInset={insets.bottom} /> : null}
       </KeyboardAvoidingView>
 
-      <BottomSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={`${complaintNo(c.number)} actions`}>
+      <BottomSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={t('{n} actions', { n: complaintNo(c.number) })}>
         {actions.map((a) => (
           <Pressable
             key={a.key}
@@ -325,7 +320,7 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
           value={reason}
           onChangeText={setReason}
           multiline
-          placeholder="Example, the leak started again"
+          placeholder={t('Example, the leak started again')}
           error={reason.length > 0 && reason.trim().length < LIMITS.reasonMin ? 'Add a few more words' : null}
         />
       </ConfirmDialog>
@@ -344,11 +339,11 @@ function Composer({ complaintId, bottomInset }: { complaintId: string; bottomIns
   const remaining = LIMITS.attachmentsMax - media.length;
 
   const send = async () => {
-    const t = text.trim();
-    if ((!t && media.length === 0) || sending) return;
+    const body = text.trim();
+    if ((!body && media.length === 0) || sending) return;
     setSending(true);
     try {
-      await repo.sendMessage(me.id, complaintId, t, media);
+      await repo.sendMessage(me.id, complaintId, body, media);
       setText('');
       setMedia([]);
     } catch (e) {
@@ -367,7 +362,7 @@ function Composer({ complaintId, bottomInset }: { complaintId: string; bottomIns
           onPress={() => setAttachOpen(true)}
           disabled={remaining <= 0 || sending}
           accessibilityRole="button"
-          accessibilityLabel="Add photo or video"
+          accessibilityLabel={t('Add photo or video')}
           style={({ pressed }) => [styles.attach, pressed && { backgroundColor: '#F5F5F4' }]}
         >
           <Feather name="paperclip" size={22} color={remaining > 0 ? colors.textSecondary : colors.border} />
@@ -375,9 +370,9 @@ function Composer({ complaintId, bottomInset }: { complaintId: string; bottomIns
         <TextInput
           value={text}
           onChangeText={setText}
-          placeholder="Write a message"
+          placeholder={t('Write a message')}
           placeholderTextColor={colors.textHint}
-          accessibilityLabel="Message"
+          accessibilityLabel={t('Message')}
           multiline
           maxLength={LIMITS.messageMax}
           maxFontSizeMultiplier={MAX_FONT_SCALE}
@@ -389,7 +384,7 @@ function Composer({ complaintId, bottomInset }: { complaintId: string; bottomIns
           onPress={send}
           disabled={!canSend}
           accessibilityRole="button"
-          accessibilityLabel="Send message"
+          accessibilityLabel={t('Send message')}
           style={({ pressed }) => [
             styles.send,
             { backgroundColor: canSend ? (pressed ? colors.primaryDark : colors.primary) : colors.border },
@@ -415,7 +410,6 @@ const styles = StyleSheet.create({
   catRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   locRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   mapLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, minHeight: 32, alignSelf: 'flex-start' },
-  avatars: { flexDirection: 'row', alignItems: 'center' },
   deleted: {
     flexDirection: 'row',
     gap: 10,

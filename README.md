@@ -21,16 +21,20 @@ The APK is a release build **signed with the default debug key**. That is fine f
 
 > **These accounts exist on the shared online server. Change their passwords (Profile > Change password) or delete them before real use.**
 
-| Role | Username | Password |
+Sign in with the email.
+
+| Role | Email | Password |
 |---|---|---|
-| **Admin** | `admin` | `Admin@123` |
-| **Member** | `member` | `Member@123` |
-| Moderator | `moderator` | `Moderator@123` |
-| Member | `member2`, `member3`, `member4` | `Member@123` |
+| **Admin** | `admin@users.gia-connect.app` | `Admin@123` |
+| **Member** | `member@users.gia-connect.app` | `Member@123` |
+| Moderator | `moderator@users.gia-connect.app` | `Moderator@123` |
+| Member | `member2@…`, `member3@…`, `member4@users.gia-connect.app` | `Member@123` |
+
+These demo emails cannot receive mail, so "Forgot password" does not work for them; the admin can give a temporary password instead.
 
 ### Data is shared online (Stage 2)
 
-From version 1.2.0 every phone talks to one Supabase backend. Complaints, chats, photos, videos and alerts are shared between phones and update live. New members create their own account in the app. The admin can promote a member to Moderator in Profile > **People and roles**.
+From version 1.2.0 every phone talks to one Supabase backend. Complaints, chats, photos, videos and alerts are shared between phones and update live. New members create their own account in the app and wait for the admin's approval (Profile > **People and approvals**).
 
 ---
 
@@ -44,6 +48,13 @@ From version 1.2.0 every phone talks to one Supabase backend. Complaints, chats,
 - **Chat deletion**: when a complaint is resolved, every message (text and system) is hard deleted. The complaint record stays for history and hotspots, and the thread shows "This conversation was deleted because the issue was resolved."
 - **Photos and videos**: when raising a complaint and in its chat, people can take a photo, record a video (up to 30 seconds) or pick from the gallery, up to 3 items each time. Tap a thumbnail to open it full screen. Files are copied into the app's own storage on the phone. When a complaint is resolved, the chat's photos and videos are deleted with the chat; photos added when raising the complaint stay with the record. "Reset demo data" deletes all of them.
 - **GPS location (optional)**: on step 2 the member can tap **Use my current location** to pin the exact spot. The app asks for location permission only then, and only "while using the app" (never in the background). The complaint keeps the typed place name and the GPS point; people in the complaint and the admin see **Open in Maps**, which opens Google Maps at that spot. "Similar reports" shown to other members never reveal the GPS point.
+- **Accounts and approval**: sign in with email and password. Sign up asks for name, a selfie taken with the front camera, mobile, email, company, designation (Owner, Manager, Staff), GIA membership number, plot number and full address, plus consent to the privacy policy. Mobile, email and membership number must be unique (membership numbers are compared ignoring case, spaces and dashes). New accounts wait until the admin approves them; the admin can also reject, suspend and reactivate. Changing company or membership number later needs the admin's approval again.
+- **Passwords**: "Forgot password?" emails a 6 digit code; saving the new password signs out the account's other phones. The admin can give a temporary password (shown once, with a copy button); the person must choose their own at the next sign in.
+- **Admin hand over**: the admin can make co-admins, hand over admin to a member (password confirmation) or step down when another admin exists. There is always at least one admin. Every account change (sign up, approval, suspension, role, temporary password, profile change, deletion) is kept in the person's **Account history**.
+- **Member directory and calling**: a searchable directory of approved members. The phone icon opens the phone's normal dialer with the number (`tel:`); the app never places calls itself. Admins and moderators see everyone's contact details; members see mobile, email and address only of people they share a complaint with.
+- **Delete account**: Profile > Delete my account (password needed). Contact details, photo and sign in are deleted; complaints stay under "Deleted member". Web page: [`docs/delete-account.md`](docs/delete-account.md). Privacy policy: in the app and [`docs/privacy.md`](docs/privacy.md).
+- **Hindi**: Profile > Language switches every screen to Hindi and back. Texts live in `src/i18n/hi.ts`; a test fails if any text the app shows has no Hindi.
+- **Photo sizes**: photos are resized to 1280 px wide (profile photos to 400 px) and saved as JPEG before upload.
 - **Notifications** appear in the Alerts tab with an unread badge and, once Firebase is set up (see "Push notifications"), as phone push notifications. Tapping a push opens the complaint. Nobody is ever notified about their own action. No WhatsApp or SMS.
 
 ## Run it locally
@@ -163,8 +174,8 @@ Project `gia-connect` (ref `ejehwmzmhbckasuwlgvo`, region Mumbai `ap-south-1`, f
 
 - **Reads**: the app reads tables directly. Postgres Row Level Security applies the visibility rule: a complaint (and its messages) is readable only by its creator, people added or joined, and admins. Notifications are readable only by their recipient.
 - **Writes**: clients cannot insert, update or delete any table. Every action (raise, join, add people, severity, status, chat, resolve, broadcasts, roles) goes to one Edge Function, `api`, which checks the signed in user and runs the **same rule engine** as the app (`src/domain`). So the server enforces exactly the rules the tests cover.
-- **Sign in**: username and password. Each username maps to a hidden email `<username>@users.gia-connect.app` in Supabase Auth; passwords are hashed by Supabase. Members create accounts in the app.
-- **Media**: a private Storage bucket `media` (50 MB per file). Phones upload to `uploads/<their user id>/`; the function only accepts paths in the sender's own folder. Viewers get signed links valid for 6 hours, and only for complaints they can see. Resolving deletes the chat's files.
+- **Sign in**: email and password in Supabase Auth (passwords are hashed by Supabase). Account status, role and the private contact details live in `profiles` and `profile_private`; the function refuses every action except profile, password and read receipts until the account is approved.
+- **Media**: the function hands out short lived signed upload links (`uploads/<user id>/` for complaint media, `avatars/<user id>/` for profile photos) and signed view links valid for 6 hours, only for files the viewer may see. Files go to Cloudflare R2 when the four R2 secrets below are set, otherwise to the private Supabase Storage bucket `media`. Resolving deletes the chat's files.
 - **Live updates**: Supabase Realtime on complaints, messages and notifications refreshes open screens.
 - **Offline mode**: set `EXPO_PUBLIC_SUPABASE_URL=local` and `EXPO_PUBLIC_SUPABASE_KEY=local` to run the old on-phone version (handy for demos without internet). Profile > Reset demo data only exists in offline mode.
 
@@ -189,6 +200,51 @@ The app registers for push and the server sends through the Expo push service, b
 4. iOS pushes need an Apple Developer account; EAS sets up the APNs key during the iOS build.
 
 Until then, everything else works and alerts still appear in the Alerts tab.
+
+**Sign in emails (Zoho ZeptoMail), one time setup**
+
+Supabase's built in mailer only sends a few emails an hour, so use ZeptoMail:
+
+1. In ZeptoMail, verify the domain `intalliatech24.com` (add the SPF and DKIM records it shows) and create a Mail Agent. Under **SMTP**, copy the password (the "Send Mail token").
+2. Supabase > Authentication > Emails > **SMTP Settings** > Enable custom SMTP:
+   - Sender email `no-reply@intalliatech24.com`, sender name `GIA Connect`
+   - Host `smtp.zeptomail.com`, port `587`, username `emailapikey`, password: the token from step 1
+3. Supabase > Authentication > Emails > Templates > **Reset Password**: the app asks for the 6 digit code, so the template must contain `{{ .Token }}`. Suggested subject `Your GIA Connect code`, body:
+   ```html
+   <p>Your GIA Connect password reset code is <strong>{{ .Token }}</strong>.</p>
+   <p>It works for one hour. If you did not ask for it, ignore this email.</p>
+   ```
+4. Supabase > Authentication > Sign In / Providers > Email: keep **Confirm email** off (the admin approves accounts instead). Authentication > Rate limits: raise "emails per hour" to suit (for example 30).
+
+Never put the ZeptoMail token in the app or in git; it only goes into the Supabase dashboard.
+
+**Photos and videos on Cloudflare R2 (optional, recommended)**
+
+R2 has 10 GB free and no download fees. Create a bucket (for example `gia-connect-media`) and an R2 API token with **Object Read & Write** on that bucket only. Add a CORS rule allowing `PUT` and `GET` from any origin. Then set the function secrets (Supabase > Edge Functions > Secrets, or `npx supabase secrets set ...`):
+
+| Secret | Value |
+|---|---|
+| `R2_ACCOUNT_ID` | Cloudflare account id |
+| `R2_ACCESS_KEY_ID` | token access key id |
+| `R2_SECRET_ACCESS_KEY` | token secret |
+| `R2_BUCKET` | bucket name |
+
+Without all four, media stays in Supabase Storage (1 GB free). Files already in Supabase Storage are not moved.
+
+**Backups**
+
+`.github/workflows/backup.yml` runs every Sunday 02:00 India time (or by hand: Actions > Weekly backup > Run workflow). It dumps the database with `pg_dump`, encrypts it with AES-256 (`gpg`), and keeps it as a workflow artifact for 90 days. Add two repository secrets: `SUPABASE_DB_URL` (Supabase > Connect > Session pooler URI, with the database password) and `BACKUP_PASSPHRASE` (a long random passphrase; store a copy safely, it is needed to restore). Photos and videos are not in the database backup.
+
+Restore (to a new project, for example):
+
+```bash
+gpg --decrypt gia-connect-YYYY-MM-DD.dump.gpg > gia.dump
+pg_restore --no-owner --no-privileges -d "<new database URL>" gia.dump
+```
+
+**Privacy policy and account deletion pages**
+
+The Play Store needs public links. Turn on GitHub Pages for the repository (Settings > Pages > Deploy from branch `main`, folder `/docs`) and use `https://siddgupta1991.github.io/gia-connect/privacy` and `.../delete-account`. `docs/privacy.md` is generated from the in-app text (`UPDATE_DOCS=1 npx vitest run __tests__/docs.test.ts`).
 
 **Known limits on the free plan**: the project pauses after a week without activity (open the Supabase dashboard to restore it); leaked password protection needs the Pro plan.
 

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import type { CategoryDef } from '../domain/categories';
 import { colors, fonts, layout } from '../theme';
 import { AppText } from './AppText';
+import { t } from '../i18n';
 
 export function CategoryTile({ category, selected, onPress }: { category: CategoryDef; selected: boolean; onPress: () => void }) {
   return (
@@ -10,7 +11,7 @@ export function CategoryTile({ category, selected, onPress }: { category: Catego
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      accessibilityLabel={category.name}
+      accessibilityLabel={t(category.name)}
       style={({ pressed }) => [
         styles.tile,
         selected && styles.selected,
@@ -25,7 +26,7 @@ export function CategoryTile({ category, selected, onPress }: { category: Catego
         style={{ fontFamily: selected ? fonts.semibold : fonts.medium, fontSize: 15 }}
         color={selected ? colors.primaryDark : colors.textPrimary}
       >
-        {category.name}
+        {t(category.name)}
       </AppText>
     </Pressable>
   );

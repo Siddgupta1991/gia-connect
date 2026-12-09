@@ -1,20 +1,35 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { ScreenHeader } from '../../components/Layout';
+import { PhotoTaker, ProfileForm } from '../../components/ProfileForm';
 import { TextField } from '../../components/TextField';
-import { DomainError } from '../../domain/engine';
-import { validateRegister, type RegisterErrors, type RegisterInput } from '../../domain/validation';
+import { DomainError } from '../../domain/errors';
+import { validateRegister, type ProfileFields, type RegisterErrors, type RegisterInput } from '../../domain/validation';
+import { t } from '../../i18n';
+import type { RootScreenProps } from '../../navigation/types';
 import { useAuth } from '../../state/AuthContext';
 import { errorText } from '../../state/DataContext';
 import { colors, layout } from '../../theme';
 
-const EMPTY: RegisterInput = { name: '', mobile: '', industryName: '', plotNo: '', username: '', password: '' };
+const EMPTY: RegisterInput = {
+  name: '',
+  email: '',
+  mobile: '',
+  industryName: '',
+  designation: 'owner',
+  membershipNo: '',
+  plotNo: '',
+  address: '',
+  password: '',
+  photoUri: null,
+  consent: false,
+};
 
-export function CreateAccountScreen() {
+export function CreateAccountScreen({ navigation }: RootScreenProps<'CreateAccount'>) {
   const { signUp } = useAuth();
   const insets = useSafeAreaInsets();
   const [form, setForm] = useState<RegisterInput>(EMPTY);
@@ -27,16 +42,18 @@ export function CreateAccountScreen() {
   const errors = { ...validateRegister(form), ...serverErrors };
   const show = (k: keyof RegisterInput) => ((submitted || touched[k]) && errors[k]) || null;
 
-  const set = (k: keyof RegisterInput) => (v: string) => {
-    setForm((f) => ({ ...f, [k]: k === 'mobile' ? v.replace(/\D/g, '').slice(0, 10) : v }));
+  const set = <K extends keyof RegisterInput>(k: K, v: RegisterInput[K]) => {
+    setForm((f) => ({ ...f, [k]: v }));
     setServerErrors((s) => ({ ...s, [k]: undefined }));
     setFormError(null);
   };
-  const blur = (k: keyof RegisterInput) => () => setTouched((t) => ({ ...t, [k]: true }));
 
   const submit = async () => {
     setSubmitted(true);
-    if (Object.keys(validateRegister(form)).length > 0) return;
+    if (Object.keys(validateRegister(form)).length > 0) {
+      setFormError('Please fix the fields marked in red');
+      return;
+    }
     setLoading(true);
     try {
       await signUp(form);
@@ -47,6 +64,10 @@ export function CreateAccountScreen() {
     }
   };
 
+  const fieldErrors = Object.fromEntries(
+    (Object.keys(EMPTY) as (keyof RegisterInput)[]).map((k) => [k, show(k)]),
+  ) as Partial<Record<keyof ProfileFields, string | null>>;
+
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={{ paddingTop: insets.top }}>
@@ -56,45 +77,42 @@ export function CreateAccountScreen() {
         <View style={styles.info}>
           <Feather name="info" size={18} color={colors.primary} />
           <AppText variant="label" color={colors.primaryDark} style={{ flex: 1 }}>
-            New accounts are always Members
+            {t('All fields are required. The GIA office checks your details and approves your account.')}
           </AppText>
         </View>
-        <TextField label="Full name" value={form.name} onChangeText={set('name')} onBlur={blur('name')} error={show('name')} autoComplete="name" />
-        <TextField
-          label="Mobile number"
-          value={form.mobile}
-          onChangeText={set('mobile')}
-          onBlur={blur('mobile')}
-          error={show('mobile')}
-          keyboardType="number-pad"
-          helper="10 digits"
-          maxLength={10}
-        />
-        <TextField label="Industry name" value={form.industryName} onChangeText={set('industryName')} onBlur={blur('industryName')} error={show('industryName')} />
-        <TextField label="Plot number" value={form.plotNo} onChangeText={set('plotNo')} onBlur={blur('plotNo')} error={show('plotNo')} />
-        <TextField
-          label="Username"
-          value={form.username}
-          onChangeText={set('username')}
-          onBlur={blur('username')}
-          error={show('username')}
-          autoCapitalize="none"
-          autoCorrect={false}
-          helper="You will use this to sign in"
+        <PhotoTaker name={form.name} photo={form.photoUri} onPhoto={(uri) => set('photoUri', uri)} error={show('photoUri')} />
+        <ProfileForm
+          value={form}
+          onChange={(k, v) => set(k, v as never)}
+          onBlur={(k) => setTouched((x) => ({ ...x, [k]: true }))}
+          errors={fieldErrors}
         />
         <TextField
           label="Password"
           value={form.password}
-          onChangeText={set('password')}
-          onBlur={blur('password')}
+          onChangeText={(v) => set('password', v)}
+          onBlur={() => setTouched((x) => ({ ...x, password: true }))}
           error={show('password')}
           secureToggle
           autoCapitalize="none"
-          helper="At least 6 characters"
+          autoComplete="new-password"
+          helper="At least 8 characters, with letters and a number"
         />
+        <Pressable
+          onPress={() => set('consent', !form.consent)}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: form.consent }}
+          style={styles.consent}
+        >
+          <Feather name={form.consent ? 'check-square' : 'square'} size={24} color={show('consent') ? colors.danger : colors.primary} />
+          <AppText style={{ flex: 1 }}>
+            {t('I agree that GIA members can see my name, photo and company, and that people in my complaints, moderators and the admin can see my mobile number, email and address.')}
+          </AppText>
+        </Pressable>
+        <Button title="Read the privacy policy" variant="text" icon="shield" onPress={() => navigation.navigate('Privacy')} />
         {formError ? (
           <AppText variant="label" color={colors.danger}>
-            {formError}
+            {t(formError)}
           </AppText>
         ) : null}
         <Button title="Create account" onPress={submit} loading={loading} />
@@ -105,13 +123,6 @@ export function CreateAccountScreen() {
 
 const styles = StyleSheet.create({
   scroll: { paddingHorizontal: layout.screenPadding, gap: 8 },
-  info: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.primarySoft,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 8,
-  },
+  info: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.primarySoft, borderRadius: 12, padding: 12 },
+  consent: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingVertical: 8 },
 });

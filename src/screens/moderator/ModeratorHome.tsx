@@ -5,6 +5,7 @@ import { Screen } from '../../components/Layout';
 import { useMe } from '../../state/AuthContext';
 import { useData } from '../../state/DataContext';
 import { colors, layout } from '../../theme';
+import { t } from '../../i18n';
 
 export function ModeratorHomeScreen() {
   const me = useMe();
@@ -18,7 +19,7 @@ export function ModeratorHomeScreen() {
         header={
           <View style={{ paddingHorizontal: layout.screenPadding, paddingTop: 16 }}>
             <AppText variant="screenTitle" accessibilityRole="header">
-              Assigned to me
+              {t('Assigned to me')}
             </AppText>
             <AppText color={colors.textSecondary}>
               {me.name} · {complaints.filter((c) => c.status !== 'resolved').length} active

@@ -10,12 +10,12 @@ import type { RootScreenProps } from '../../navigation/types';
 import { useData } from '../../state/DataContext';
 import { colors, layout } from '../../theme';
 import { formatDate } from '../../utils/time';
+import { t } from '../../i18n';
 
 export function HotspotDetailScreen({ navigation, route }: RootScreenProps<'HotspotDetail'>) {
   const { locationKey, category } = route.params;
   const { complaints } = useData();
   const list = useMemo(() => complaintsAtLocation(complaints, locationKey, category), [complaints, locationKey, category]);
-  const cats = new Set(list.map((c) => c.category)).size;
   const open = list.filter((c) => c.status !== 'resolved').length;
   const title = list[0]?.location ?? locationKey;
 
@@ -23,7 +23,7 @@ export function HotspotDetailScreen({ navigation, route }: RootScreenProps<'Hots
     <Screen>
       <ScreenHeader
         title={title}
-        subtitle={`${list.length} ${list.length === 1 ? 'complaint' : 'complaints'}, ${cats} ${cats === 1 ? 'category' : 'categories'}${category ? ` (${getCategory(category).name})` : ''} · ${open} open`}
+        subtitle={`${t('{n} complaints', { n: list.length })}${category ? ` (${t(getCategory(category).name)})` : ''} · ${t('{n} open', { n: open })}`}
         back
       />
       <FlatList

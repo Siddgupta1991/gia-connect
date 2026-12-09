@@ -1,129 +1,81 @@
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import Feather from '@expo/vector-icons/Feather';
+import { FlatList, View } from 'react-native';
 import { AppText } from '../../components/AppText';
-import { Avatar } from '../../components/Avatar';
 import { RoleTag } from '../../components/Badges';
+import { ChipRow } from '../../components/Chip';
 import { Screen, ScreenHeader } from '../../components/Layout';
-import { BottomSheet } from '../../components/Overlays';
-import { useToast } from '../../components/Toast';
-import { repo } from '../../data';
 import type { PublicUser } from '../../domain/types';
-import { useMe } from '../../state/AuthContext';
-import { errorText, useData } from '../../state/DataContext';
-import { colors, fonts, layout, MAX_FONT_SCALE } from '../../theme';
+import { t } from '../../i18n';
+import { useData } from '../../state/DataContext';
+import { colors, layout } from '../../theme';
+import { matchesPerson, PersonRow, SearchBox } from '../shared/Directory';
+import { STATUS_TEXT } from '../shared/Person';
 
-/** Admin: everyone registered, with the option to make a member a moderator or back. */
+type Tab = 'requests' | 'active' | 'blocked';
+
+/** People waiting for the admin's decision: new sign-ups and company or membership changes. */
+export function needsDecision(u: PublicUser): boolean {
+  return u.status === 'pending' || (u.status === 'approved' && (u.pendingIndustryName !== null || u.pendingMembershipNo !== null));
+}
+
+/** Admin: approve sign-ups and manage every account. */
 export function PeopleScreen() {
-  const me = useMe();
-  const toast = useToast();
   const { users } = useData();
+  const requests = users.filter(needsDecision);
+  const [tab, setTab] = useState<Tab>(requests.length > 0 ? 'requests' : 'active');
   const [q, setQ] = useState('');
-  const [picked, setPicked] = useState<PublicUser | null>(null);
-  const [busy, setBusy] = useState(false);
 
   const shown = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    return t ? users.filter((u) => `${u.name} ${u.industryName} ${u.username} ${u.plotNo}`.toLowerCase().includes(t)) : users;
-  }, [users, q]);
-
-  const setRole = async (role: 'member' | 'moderator') => {
-    if (!picked) return;
-    setBusy(true);
-    try {
-      await repo.setRole(me.id, picked.id, role);
-      toast(`${picked.name} is now a ${role}`);
-      setPicked(null);
-    } catch (e) {
-      toast(errorText(e), 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
+    const list =
+      tab === 'requests'
+        ? users.filter(needsDecision)
+        : tab === 'active'
+          ? users.filter((u) => u.status === 'approved')
+          : users.filter((u) => u.status === 'suspended' || u.status === 'rejected');
+    return list.filter((u) => matchesPerson(u, q));
+  }, [users, tab, q]);
 
   return (
     <Screen>
-      <ScreenHeader title="People" subtitle={`${users.length} registered`} back />
-      <View style={styles.search}>
-        <Feather name="search" size={20} color={colors.textSecondary} />
-        <TextInput
-          value={q}
-          onChangeText={setQ}
-          placeholder="Search name, industry or plot"
-          placeholderTextColor={colors.textHint}
-          accessibilityLabel="Search people"
-          maxFontSizeMultiplier={MAX_FONT_SCALE}
-          style={styles.input}
+      <ScreenHeader title="People" subtitle={t('{n} members', { n: users.filter((u) => u.status === 'approved').length })} back />
+      <View style={{ paddingBottom: 8 }}>
+        <ChipRow<Tab>
+          options={[
+            { value: 'requests', label: t('Requests ({n})', { n: requests.length }) },
+            { value: 'active', label: 'Members' },
+            { value: 'blocked', label: 'Suspended or not approved' },
+          ]}
+          value={tab}
+          onChange={setTab}
         />
       </View>
+      <SearchBox value={q} onChange={setQ} placeholder="Search name, company or plot" />
       <FlatList
         data={shown}
         keyExtractor={(u) => u.id}
         contentContainerStyle={{ paddingHorizontal: layout.screenPadding, paddingBottom: 24 }}
-        renderItem={({ item }) => {
-          const editable = item.role !== 'admin' && item.id !== me.id;
-          return (
-            <Pressable
-              onPress={() => editable && setPicked(item)}
-              disabled={!editable}
-              accessibilityRole={editable ? 'button' : undefined}
-              accessibilityLabel={`${item.name}, ${item.role}`}
-              accessibilityHint={editable ? 'Change role' : undefined}
-              style={({ pressed }) => [styles.row, pressed && { backgroundColor: '#F5F5F4' }]}
-            >
-              <Avatar name={item.name} size={40} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <AppText variant="bodyStrong" numberOfLines={1}>
-                  {item.name}
-                </AppText>
-                <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
-                  {item.industryName} · Plot {item.plotNo} · {item.mobile}
-                </AppText>
-              </View>
-              <RoleTag role={item.role} />
-            </Pressable>
-          );
-        }}
+        keyboardShouldPersistTaps="handled"
+        ListEmptyComponent={
+          <AppText color={colors.textSecondary} center style={{ marginTop: 32 }}>
+            {t(tab === 'requests' ? 'No requests waiting' : 'Nobody here')}
+          </AppText>
+        }
+        renderItem={({ item }) => (
+          <PersonRow
+            person={item}
+            sub={
+              item.status === 'pending'
+                ? `${t('New')} · ${item.industryName} · ${t('Membership no. {n}', { n: item.membershipNo })}`
+                : needsDecision(item)
+                  ? t('Asked to change company or membership')
+                  : item.status !== 'approved'
+                    ? `${t(STATUS_TEXT[item.status])} · ${item.industryName}`
+                    : undefined
+            }
+            right={item.role !== 'member' ? <RoleTag role={item.role} /> : null}
+          />
+        )}
       />
-      <BottomSheet visible={!!picked} onClose={() => setPicked(null)} title={picked ? `Role for ${picked.name}` : ''}>
-        {(['member', 'moderator'] as const).map((r) => (
-          <Pressable
-            key={r}
-            onPress={() => setRole(r)}
-            disabled={busy || picked?.role === r}
-            accessibilityRole="button"
-            accessibilityState={{ selected: picked?.role === r }}
-            style={({ pressed }) => [styles.option, pressed && { backgroundColor: '#F5F5F4' }]}
-          >
-            <Feather name={picked?.role === r ? 'check-circle' : 'circle'} size={22} color={colors.primary} />
-            <View style={{ flex: 1 }}>
-              <AppText variant="bodyStrong">{r === 'member' ? 'Member' : 'Moderator'}</AppText>
-              <AppText variant="caption" color={colors.textSecondary}>
-                {r === 'member' ? 'Raises complaints and sees only their own.' : 'Works on complaints they are added to and updates status.'}
-              </AppText>
-            </View>
-          </Pressable>
-        ))}
-      </BottomSheet>
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginHorizontal: layout.screenPadding,
-    marginBottom: 8,
-    paddingHorizontal: 14,
-    minHeight: 48,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  input: { flex: 1, fontFamily: fonts.regular, fontSize: 16, color: colors.textPrimary, minHeight: 48 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 4, borderRadius: 12 },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64, paddingHorizontal: 8, borderRadius: 12 },
-});

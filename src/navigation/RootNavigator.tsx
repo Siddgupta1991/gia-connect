@@ -6,15 +6,17 @@ import { useEffect, type ComponentProps } from 'react';
 import { View } from 'react-native';
 import { onPushOpened } from '../push/push';
 import { AllComplaintsScreen } from '../screens/admin/AllComplaints';
-import { PeopleScreen } from '../screens/admin/People';
-import { ChangePasswordScreen } from '../screens/shared/ChangePassword';
+import { needsDecision, PeopleScreen } from '../screens/admin/People';
+import { ChangePasswordScreen, MustChangePasswordScreen } from '../screens/shared/ChangePassword';
 import { BroadcastDetailScreen } from '../screens/admin/BroadcastDetail';
 import { ComposeScreen } from '../screens/admin/Compose';
 import { DashboardScreen } from '../screens/admin/Dashboard';
 import { HotspotDetailScreen } from '../screens/admin/HotspotDetail';
 import { HotspotsScreen } from '../screens/admin/Hotspots';
 import { SentHistoryScreen } from '../screens/admin/SentHistory';
+import { AccountStatusScreen } from '../screens/auth/AccountStatus';
 import { CreateAccountScreen } from '../screens/auth/CreateAccount';
+import { ForgotPasswordScreen } from '../screens/auth/ForgotPassword';
 import { LoginScreen } from '../screens/auth/Login';
 import { ConfirmFixScreen } from '../screens/member/ConfirmFix';
 import { MemberHomeScreen } from '../screens/member/MemberHome';
@@ -24,7 +26,13 @@ import { SimilarReportsScreen } from '../screens/member/SimilarReports';
 import { ModeratorHomeScreen } from '../screens/moderator/ModeratorHome';
 import { AlertsScreen } from '../screens/shared/Alerts';
 import { ComplaintThreadScreen } from '../screens/shared/ComplaintThread';
+import { DeleteAccountScreen } from '../screens/shared/DeleteAccount';
+import { DirectoryScreen, DirectoryTab } from '../screens/shared/Directory';
+import { EditProfileScreen } from '../screens/shared/EditProfile';
+import { PersonScreen } from '../screens/shared/Person';
+import { PrivacyScreen } from '../screens/shared/Privacy';
 import { ProfileScreen } from '../screens/shared/Profile';
+import { t } from '../i18n';
 import { useAuth } from '../state/AuthContext';
 import { DataProvider, useData } from '../state/DataContext';
 import { colors, fonts } from '../theme';
@@ -62,11 +70,11 @@ function MemberTabs() {
   const { unreadCount } = useData();
   return (
     <Tab.Navigator screenOptions={tabOptions}>
-      <Tab.Screen name="Home" component={MemberHomeScreen} options={{ tabBarIcon: tabIcon('home') }} />
+      <Tab.Screen name="Home" component={MemberHomeScreen} options={{ tabBarIcon: tabIcon('home'), tabBarLabel: t('Home') }} />
       <Tab.Screen
         name="New"
         component={NewTabPlaceholder}
-        options={{ tabBarIcon: tabIcon('plus-circle'), tabBarAccessibilityLabel: 'Raise a new complaint' }}
+        options={{ tabBarIcon: tabIcon('plus-circle'), tabBarLabel: t('New'), tabBarAccessibilityLabel: t('Raise a new complaint') }}
         listeners={({ navigation }) => ({
           tabPress: (e) => {
             e.preventDefault();
@@ -74,21 +82,23 @@ function MemberTabs() {
           },
         })}
       />
-      <Tab.Screen name="Alerts" component={AlertsScreen} options={{ tabBarIcon: tabIcon('bell'), tabBarBadge: unreadCount || undefined }} />
-      <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: tabIcon('user') }} />
+      <Tab.Screen name="Alerts" component={AlertsScreen} options={{ tabBarIcon: tabIcon('bell'), tabBarBadge: unreadCount || undefined, tabBarLabel: t('Alerts') }} />
+      <Tab.Screen name="Members" component={DirectoryTab} options={{ tabBarIcon: tabIcon('book-open'), tabBarLabel: t('Members') }} />
+      <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: tabIcon('user'), tabBarLabel: t('Profile') }} />
     </Tab.Navigator>
   );
 }
 
 function AdminTabs() {
-  const { unreadCount } = useData();
+  const { unreadCount, users } = useData();
+  const requests = users.filter(needsDecision).length;
   return (
     <Tab.Navigator screenOptions={tabOptions}>
-      <Tab.Screen name="Dashboard" component={DashboardScreen} options={{ tabBarIcon: tabIcon('grid'), tabBarLabel: 'Home', tabBarAccessibilityLabel: 'Dashboard' }} />
-      <Tab.Screen name="Complaints" component={AllComplaintsScreen} options={{ tabBarIcon: tabIcon('list'), tabBarLabel: 'Issues', tabBarAccessibilityLabel: 'All complaints' }} />
-      <Tab.Screen name="Hotspots" component={HotspotsScreen} options={{ tabBarIcon: tabIcon('map-pin') }} />
-      <Tab.Screen name="Alerts" component={AlertsScreen} options={{ tabBarIcon: tabIcon('bell'), tabBarBadge: unreadCount || undefined }} />
-      <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: tabIcon('user') }} />
+      <Tab.Screen name="Dashboard" component={DashboardScreen} options={{ tabBarIcon: tabIcon('grid'), tabBarLabel: t('Home'), tabBarAccessibilityLabel: t('Dashboard') }} />
+      <Tab.Screen name="Complaints" component={AllComplaintsScreen} options={{ tabBarIcon: tabIcon('list'), tabBarLabel: t('Issues'), tabBarAccessibilityLabel: t('All complaints') }} />
+      <Tab.Screen name="Hotspots" component={HotspotsScreen} options={{ tabBarIcon: tabIcon('map-pin'), tabBarLabel: t('Hotspots') }} />
+      <Tab.Screen name="Alerts" component={AlertsScreen} options={{ tabBarIcon: tabIcon('bell'), tabBarBadge: unreadCount || undefined, tabBarLabel: t('Alerts') }} />
+      <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: tabIcon('user'), tabBarLabel: t('Profile'), tabBarBadge: requests || undefined }} />
     </Tab.Navigator>
   );
 }
@@ -97,9 +107,10 @@ function ModeratorTabs() {
   const { unreadCount } = useData();
   return (
     <Tab.Navigator screenOptions={tabOptions}>
-      <Tab.Screen name="Assigned" component={ModeratorHomeScreen} options={{ tabBarIcon: tabIcon('clipboard') }} />
-      <Tab.Screen name="Alerts" component={AlertsScreen} options={{ tabBarIcon: tabIcon('bell'), tabBarBadge: unreadCount || undefined }} />
-      <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: tabIcon('user') }} />
+      <Tab.Screen name="Assigned" component={ModeratorHomeScreen} options={{ tabBarIcon: tabIcon('clipboard'), tabBarLabel: t('Assigned') }} />
+      <Tab.Screen name="Alerts" component={AlertsScreen} options={{ tabBarIcon: tabIcon('bell'), tabBarBadge: unreadCount || undefined, tabBarLabel: t('Alerts') }} />
+      <Tab.Screen name="Members" component={DirectoryTab} options={{ tabBarIcon: tabIcon('book-open'), tabBarLabel: t('Members') }} />
+      <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: tabIcon('user'), tabBarLabel: t('Profile') }} />
     </Tab.Navigator>
   );
 }
@@ -130,6 +141,11 @@ function SignedInStack() {
         <Stack.Screen name="BroadcastDetail" component={BroadcastDetailScreen} />
         <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
         <Stack.Screen name="People" component={PeopleScreen} />
+        <Stack.Screen name="Directory" component={DirectoryScreen} />
+        <Stack.Screen name="Person" component={PersonScreen} />
+        <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+        <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
+        <Stack.Screen name="Privacy" component={PrivacyScreen} />
       </Stack.Navigator>
     </DataProvider>
   );
@@ -140,6 +156,8 @@ function SignedOutStack() {
     <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
       <Stack.Screen name="Login" component={LoginScreen} />
       <Stack.Screen name="CreateAccount" component={CreateAccountScreen} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+      <Stack.Screen name="Privacy" component={PrivacyScreen} />
     </Stack.Navigator>
   );
 }
@@ -149,7 +167,15 @@ export function RootNavigator() {
   return (
     <NavigationContainer ref={navigationRef} theme={navTheme}>
       {/* Keyed by user so switching accounts starts from a clean stack. */}
-      {user ? <SignedInStack key={user.id} /> : <SignedOutStack />}
+      {!user ? (
+        <SignedOutStack />
+      ) : user.status !== 'approved' ? (
+        <AccountStatusScreen />
+      ) : user.mustChangePassword ? (
+        <MustChangePasswordScreen />
+      ) : (
+        <SignedInStack key={user.id} />
+      )}
     </NavigationContainer>
   );
 }

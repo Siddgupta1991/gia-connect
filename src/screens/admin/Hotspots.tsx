@@ -10,6 +10,7 @@ import { mixedHotspots, repeatedHotspots, type Hotspot, type HotspotKind } from 
 import { useRootNav } from '../../navigation/types';
 import { useData } from '../../state/DataContext';
 import { colors, fonts, layout, shadow } from '../../theme';
+import { t } from '../../i18n';
 
 export function HotspotsScreen() {
   const nav = useRootNav();
@@ -82,7 +83,7 @@ function HotspotRow({ h, onPress }: { h: Hotspot; onPress: () => void }) {
               <View key={c} style={styles.catPill}>
                 <Feather name={cat.icon} size={14} color={colors.primary} />
                 <AppText variant="caption" color={colors.textSecondary}>
-                  {cat.name}
+                  {t(cat.name)}
                 </AppText>
               </View>
             );

@@ -12,6 +12,7 @@ import type { CategoryId, Severity, Status } from '../../domain/types';
 import { useRootNav } from '../../navigation/types';
 import { useData } from '../../state/DataContext';
 import { colors, fonts, layout, MAX_FONT_SCALE, severityColors } from '../../theme';
+import { t } from '../../i18n';
 
 type Any = 'any';
 
@@ -24,18 +25,18 @@ export function AllComplaintsScreen() {
   const [category, setCategory] = useState<CategoryId | Any>('any');
 
   const shown = useMemo(() => {
-    const t = q.trim().toLowerCase().replace(/^#/, '');
+    const needle = q.trim().toLowerCase().replace(/^#/, '');
     return complaints.filter((c) => {
       if (status !== 'any' && c.status !== status) return false;
       if (severity === 'none' && c.severity) return false;
       if (severity !== 'any' && severity !== 'none' && c.severity !== severity) return false;
       if (category !== 'any' && c.category !== category) return false;
-      if (!t) return true;
+      if (!needle) return true;
       return (
-        String(c.number).includes(t) ||
-        c.locationKey.includes(t) ||
-        getCategory(c.category).name.toLowerCase().includes(t) ||
-        c.subCategory.toLowerCase().includes(t)
+        String(c.number).includes(needle) ||
+        c.locationKey.includes(needle) ||
+        getCategory(c.category).name.toLowerCase().includes(needle) ||
+        c.subCategory.toLowerCase().includes(needle)
       );
     });
   }, [complaints, q, status, severity, category]);
@@ -44,7 +45,7 @@ export function AllComplaintsScreen() {
 
   return (
     <Screen>
-      <ScreenHeader title="All complaints" subtitle={`${shown.length} of ${complaints.length} shown`} />
+      <ScreenHeader title="All complaints" subtitle={t('{a} of {b} shown', { a: shown.length, b: complaints.length })} />
       <FlatList
         data={shown}
         keyExtractor={(c) => c.id}
@@ -57,15 +58,15 @@ export function AllComplaintsScreen() {
               <TextInput
                 value={q}
                 onChangeText={setQ}
-                placeholder="Search number, location or category"
+                placeholder={t('Search number, location or category')}
                 placeholderTextColor={colors.textHint}
-                accessibilityLabel="Search complaints"
+                accessibilityLabel={t('Search complaints')}
                 maxFontSizeMultiplier={MAX_FONT_SCALE}
                 style={styles.input}
                 autoCorrect={false}
               />
               {q ? (
-                <Pressable onPress={() => setQ('')} accessibilityRole="button" accessibilityLabel="Clear search" style={styles.clear}>
+                <Pressable onPress={() => setQ('')} accessibilityRole="button" accessibilityLabel={t('Clear search')} style={styles.clear}>
                   <Feather name="x" size={18} color={colors.textSecondary} />
                 </Pressable>
               ) : null}

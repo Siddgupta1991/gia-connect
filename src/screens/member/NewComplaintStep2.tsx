@@ -22,6 +22,7 @@ import { useMe } from '../../state/AuthContext';
 import { errorText } from '../../state/DataContext';
 import { colors, layout } from '../../theme';
 import { accuracyText, openInMaps } from '../../utils/maps';
+import { t } from '../../i18n';
 
 export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'NewComplaintStep2'>) {
   const { category, subCategory } = route.params;
@@ -72,7 +73,7 @@ export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'
         return;
       }
       const c = await repo.createComplaint(me.id, draft);
-      toast(`Complaint ${complaintNo(c.number)} raised`);
+      toast(t('Complaint {n} raised', { n: complaintNo(c.number) }));
       navigation.reset({ index: 1, routes: [{ name: 'Main' }, { name: 'ComplaintThread', params: { id: c.id } }] });
     } catch (e) {
       toast(errorText(e), 'error');
@@ -90,9 +91,9 @@ export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'
             <CategoryIcon category={category} size={40} />
             <View style={{ flex: 1 }}>
               <AppText variant="label" color={colors.textSecondary}>
-                {getCategory(category).name}
+                {t(getCategory(category).name)}
               </AppText>
-              <AppText variant="bodyStrong">{subCategory}</AppText>
+              <AppText variant="bodyStrong">{t(subCategory)}</AppText>
             </View>
             <Button title="Change" variant="text" compact onPress={() => navigation.goBack()} />
           </View>
@@ -117,7 +118,7 @@ export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'
             <View style={styles.geoBox}>
               <Feather name="crosshair" size={18} color={colors.primary} />
               <View style={{ flex: 1 }}>
-                <AppText variant="bodyStrong">GPS location added</AppText>
+                <AppText variant="bodyStrong">{t('GPS location added')}</AppText>
                 <AppText variant="caption" color={colors.textSecondary}>
                   {[accuracyText(geo), 'shared with the people handling this complaint'].filter(Boolean).join(', ')}
                 </AppText>
@@ -126,7 +127,7 @@ export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'
               <Pressable
                 onPress={() => setGeo(null)}
                 accessibilityRole="button"
-                accessibilityLabel="Remove GPS location"
+                accessibilityLabel={t('Remove GPS location')}
                 hitSlop={10}
                 style={styles.geoRemove}
               >
@@ -145,7 +146,7 @@ export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'
                 onPress={pinLocation}
               />
               <AppText variant="caption" color={colors.textSecondary}>
-                Optional. Tap it when you are at the spot so the team can find it on the map.
+                {t('Optional. Tap it when you are at the spot so the team can find it on the map.')}
               </AppText>
             </View>
           )}
@@ -159,7 +160,7 @@ export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'
             multiline
             counter={{ value: description.trim().length, max: LIMITS.descriptionMax }}
             maxLength={LIMITS.descriptionMax + 20}
-            placeholder="What did you see? Since when?"
+            placeholder={t('What did you see? Since when?')}
           />
           <View style={{ gap: 4 }}>
             <AppText variant="label">Photos or videos (optional)</AppText>
@@ -182,7 +183,7 @@ export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'
           <View style={styles.note}>
             <Feather name="lock" size={16} color={colors.textSecondary} />
             <AppText variant="caption" color={colors.textSecondary} style={{ flex: 1 }}>
-              Only you, the admin and people added to this complaint can see it.
+              {t('Only you, the admin and people added to this complaint can see it.')}
             </AppText>
           </View>
         </ScrollView>
