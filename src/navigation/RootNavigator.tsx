@@ -107,7 +107,7 @@ function ModeratorTabs() {
   const { unreadCount } = useData();
   return (
     <Tab.Navigator screenOptions={tabOptions}>
-      <Tab.Screen name="Assigned" component={ModeratorHomeScreen} options={{ tabBarIcon: tabIcon('clipboard'), tabBarLabel: t('Assigned') }} />
+      <Tab.Screen name="Assigned" component={ModeratorHomeScreen} options={{ tabBarIcon: tabIcon('clipboard'), tabBarLabel: t('Issues'), tabBarAccessibilityLabel: t('My complaints') }} />
       <Tab.Screen name="Alerts" component={AlertsScreen} options={{ tabBarIcon: tabIcon('bell'), tabBarBadge: unreadCount || undefined, tabBarLabel: t('Alerts') }} />
       <Tab.Screen name="Members" component={DirectoryTab} options={{ tabBarIcon: tabIcon('book-open'), tabBarLabel: t('Members') }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarIcon: tabIcon('user'), tabBarLabel: t('Profile') }} />

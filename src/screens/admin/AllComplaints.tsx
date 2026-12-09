@@ -5,7 +5,7 @@ import { AppText } from '../../components/AppText';
 import { EmptyState } from '../../components/Card';
 import { ChipRow } from '../../components/Chip';
 import { ComplaintCard } from '../../components/ComplaintCard';
-import { LoadingBlock, Screen, ScreenHeader } from '../../components/Layout';
+import { Fab, LoadingBlock, Screen, ScreenHeader } from '../../components/Layout';
 import { CATEGORIES, getCategory } from '../../domain/categories';
 import { SEVERITIES, SEVERITY_LABEL, STATUSES, STATUS_LABEL } from '../../domain/labels';
 import type { CategoryId, Severity, Status } from '../../domain/types';
@@ -49,7 +49,7 @@ export function AllComplaintsScreen() {
       <FlatList
         data={shown}
         keyExtractor={(c) => c.id}
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ paddingBottom: 104 }}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={{ gap: 8, marginBottom: 12 }}>
@@ -111,6 +111,7 @@ export function AllComplaintsScreen() {
           )
         }
       />
+      <Fab label="Raise a new complaint" onPress={() => nav.navigate('NewComplaintStep1')} />
     </Screen>
   );
 }

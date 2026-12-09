@@ -8,6 +8,7 @@ import { useRootNav } from '../../navigation/types';
 import { useMe } from '../../state/AuthContext';
 import { useData } from '../../state/DataContext';
 import { colors, layout, statusColors } from '../../theme';
+import { t } from '../../i18n';
 
 export function MemberHomeScreen() {
   const me = useMe();
@@ -24,7 +25,7 @@ export function MemberHomeScreen() {
           <View style={styles.header}>
             <View>
               <AppText variant="screenTitle" accessibilityRole="header">
-                Hello, {firstName(me.name)}
+                {t('Hello, {name}', { name: firstName(me.name) })}
               </AppText>
               <AppText color={colors.textSecondary}>{me.industryName}</AppText>
             </View>

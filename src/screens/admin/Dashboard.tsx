@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { EmptyState, SectionTitle, StatCard } from '../../components/Card';
 import { ComplaintCard } from '../../components/ComplaintCard';
-import { LoadingBlock, Screen, ScreenHeader } from '../../components/Layout';
+import { Fab, LoadingBlock, Screen, ScreenHeader } from '../../components/Layout';
 import { SEVERITY_RANK } from '../../domain/labels';
 import { useRootNav } from '../../navigation/types';
 import { useMe } from '../../state/AuthContext';
@@ -68,12 +68,13 @@ export function DashboardScreen() {
           <ComplaintCard key={c.id} complaint={c} showSeverityHint onPress={() => open(c.id)} />
         ))}
       </ScrollView>
+      <Fab label="Raise a new complaint" onPress={() => nav.navigate('NewComplaintStep1')} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { paddingHorizontal: layout.screenPadding, paddingBottom: 32, gap: 12 },
+  scroll: { paddingHorizontal: layout.screenPadding, paddingBottom: 104, gap: 12 },
   grid: { gap: 8 },
   pair: { flexDirection: 'row', gap: 8 },
 });

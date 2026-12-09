@@ -2,7 +2,7 @@
   "expo": {
     "name": "GIA Connect",
     "slug": "gia-connect",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -10,11 +10,11 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.intalliatech24.giaconnect",
-      "buildNumber": "6"
+      "buildNumber": "7"
     },
     "android": {
       "package": "com.intalliatech24.giaconnect",
-      "versionCode": 6,
+      "versionCode": 7,
       "adaptiveIcon": {
         "backgroundColor": "#4F46E5",
         "foregroundImage": "./assets/android-icon-foreground.png",

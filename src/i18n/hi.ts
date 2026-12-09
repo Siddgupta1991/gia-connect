@@ -568,4 +568,8 @@ export const HI: Record<string, string> = {
   'you@example.com': 'you@example.com',
   '{n} more member reported the same problem': '{n} और सदस्य ने यही समस्या बताई',
   '{n} more members reported the same problem': '{n} और सदस्यों ने यही समस्या बताई',
+  '{n} active': '{n} सक्रिय',
+  'Hello, {name}': 'नमस्ते, {name}',
+  'Nothing assigned yet. The admin will add you to issues. Tap + to raise a complaint yourself.': 'अभी कुछ नहीं सौंपा गया। एडमिन आपको शिकायतों में जोड़ेंगे। खुद शिकायत दर्ज करने के लिए + दबाएँ।',
+  'My complaints': 'मेरी शिकायतें',
 };

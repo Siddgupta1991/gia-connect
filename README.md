@@ -42,7 +42,8 @@ From version 1.2.0 every phone talks to one Supabase backend. Complaints, chats,
 
 - **Members** raise complaints in two steps (category and sub category, then location and description). If an open complaint already exists for the same category at the same place, the app suggests joining it ("me too") instead of creating a duplicate.
 - **Admin** sees every complaint, a dashboard, filters, hotspots, sets severity and status, adds people to a complaint, resolves with "Resolve now" and sends custom notifications to everyone, members, moderators, selected people, or everyone in one complaint, with a sent history and read counts.
-- **Moderators** see only complaints they were added to, chat, and move them from Open to In progress to Fixed.
+- **Moderators** see only complaints they were added to or raised, chat, and move them from Open to In progress to Fixed.
+- **Admins and moderators can raise complaints too** with the + button (admin: Home and Issues; moderator: Issues). They are the complainant for those, so they confirm the fix themselves; other admins are alerted.
 - **Visibility rule**: a complaint is visible only to the person who raised it, every admin, and people added to it (or who joined it). This is enforced in the data layer (`src/domain/visibility.ts`, `src/domain/engine.ts`), not only in the screens.
 - **Lifecycle**: Open > In progress > Fixed > Resolved. The complainant confirms a fix or reopens it with a reason. Admin can resolve at any time after a confirmation dialog.
 - **Chat deletion**: when a complaint is resolved, every message (text and system) is hard deleted. The complaint record stays for history and hotspots, and the thread shows "This conversation was deleted because the issue was resolved."
