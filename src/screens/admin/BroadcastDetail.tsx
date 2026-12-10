@@ -5,7 +5,7 @@ import { AppText } from '../../components/AppText';
 import { Avatar } from '../../components/Avatar';
 import { Card, EmptyState, SectionTitle } from '../../components/Card';
 import { Screen, ScreenHeader } from '../../components/Layout';
-import { AUDIENCE_LABEL, complaintNo } from '../../domain/labels';
+import { AUDIENCE_LABEL, complaintNo, displayName } from '../../domain/labels';
 import type { RootScreenProps } from '../../navigation/types';
 import { useData } from '../../state/DataContext';
 import { colors, layout } from '../../theme';
@@ -50,7 +50,7 @@ export function BroadcastDetailScreen({ route }: RootScreenProps<'BroadcastDetai
             <View key={id} style={styles.row}>
               <Avatar name={u?.name ?? '?'} />
               <View style={{ flex: 1 }}>
-                <AppText variant="bodyStrong">{u?.name ?? 'Removed user'}</AppText>
+                <AppText variant="bodyStrong">{u ? displayName(u) : t('Removed user')}</AppText>
                 <AppText variant="label" color={colors.textSecondary}>
                   {u?.industryName ?? ''}
                 </AppText>

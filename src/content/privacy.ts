@@ -17,7 +17,7 @@ export const PRIVACY_EN: PolicySection[] = [
   },
   {
     title: 'Who can see it',
-    body: 'Approved GIA members can see your name, photo, company, designation and plot number. Your mobile number, email, address and membership number are visible only to you, the GIA admin and moderators, and members who share a complaint with you. Complaints and their chats are visible only to the people in them and the admin.',
+    body: 'Approved GIA members can see your name, photo, company, designation and plot number. Your mobile number, email, address and membership number are visible only to you, the GIA admin and sub-admins, and members who share a complaint with you. Complaints and their chats are visible only to the people in them and the admin.',
   },
   {
     title: 'Why we use it',
@@ -52,7 +52,7 @@ export const PRIVACY_HI: PolicySection[] = [
   },
   {
     title: 'इसे कौन देख सकता है',
-    body: 'स्वीकृत GIA सदस्य आपका नाम, फ़ोटो, कंपनी, पद और प्लॉट नंबर देख सकते हैं। आपका मोबाइल नंबर, ईमेल, पता और सदस्यता संख्या केवल आप, GIA एडमिन और मॉडरेटर, और आपके साथ किसी शिकायत में शामिल सदस्य देख सकते हैं। शिकायतें और उनकी चैट केवल उनमें शामिल लोग और एडमिन देख सकते हैं।',
+    body: 'स्वीकृत GIA सदस्य आपका नाम, फ़ोटो, कंपनी, पद और प्लॉट नंबर देख सकते हैं। आपका मोबाइल नंबर, ईमेल, पता और सदस्यता संख्या केवल आप, GIA एडमिन और सब-एडमिन, और आपके साथ किसी शिकायत में शामिल सदस्य देख सकते हैं। शिकायतें और उनकी चैट केवल उनमें शामिल लोग और एडमिन देख सकते हैं।',
   },
   {
     title: 'हम इसका उपयोग क्यों करते हैं',

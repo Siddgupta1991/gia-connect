@@ -52,6 +52,7 @@ export function DashboardScreen() {
           <Button title="Send notification" icon="send" style={{ flex: 1 }} onPress={() => nav.navigate('Compose')} />
           <Button title="View hotspots" icon="map-pin" variant="secondary" style={{ flex: 1 }} onPress={() => tabs.navigate('Hotspots')} />
         </View>
+        <Button title="Monthly report (Excel)" icon="download" variant="secondary" onPress={() => nav.navigate('ExportReport')} />
 
         <SectionTitle>{t('Needs attention')}</SectionTitle>
         {loading ? <LoadingBlock /> : null}

@@ -56,3 +56,34 @@ describe('admins and moderators can raise complaints too', () => {
     expect(canViewComplaint(db.users.find((u) => u.id === 'u_member')!, c)).toBe(false);
   });
 });
+
+describe('admin removes people from a complaint', () => {
+  it('removes an added person, writes a chat update and tells them', () => {
+    const db = seedDb();
+    const ctx = testCtx();
+    E.removePerson(db, ctx, 'u_admin', 'c_101', 'u_moderator');
+    const c = db.complaints.find((x) => x.id === 'c_101')!;
+    expect(c.participantIds).not.toContain('u_moderator');
+    expect(canViewComplaint(db.users.find((u) => u.id === 'u_moderator')!, c)).toBe(false);
+    expect(db.messages.some((m) => m.text === 'Admin removed Ramesh (Patel Engineering) from this complaint')).toBe(true);
+    const note = db.notifications.find((n) => n.toUserId === 'u_moderator' && n.title === 'You were removed from #101');
+    expect(note?.complaintId).toBeNull();
+  });
+
+  it('removes someone who joined with "me too"', () => {
+    const db = seedDb();
+    const ctx = testCtx();
+    E.joinComplaint(db, ctx, 'u_member2', 'c_105');
+    E.removePerson(db, ctx, 'u_admin', 'c_105', 'u_member2');
+    expect(db.complaints.find((x) => x.id === 'c_105')!.joinedByIds).not.toContain('u_member2');
+  });
+
+  it('keeps the complainant and refuses non-admins', () => {
+    const db = seedDb();
+    const ctx = testCtx();
+    expect(() => E.removePerson(db, ctx, 'u_admin', 'c_101', 'u_member')).toThrow(/cannot be removed/);
+    expect(() => E.removePerson(db, ctx, 'u_moderator', 'c_101', 'u_admin')).toThrow(/Only the admin/);
+    expect(() => E.removePerson(db, ctx, 'u_member', 'c_101', 'u_moderator')).toThrow(/Only the admin/);
+    expect(() => E.removePerson(db, ctx, 'u_admin', 'c_101', 'u_member4')).toThrow(/not in the complaint/);
+  });
+});

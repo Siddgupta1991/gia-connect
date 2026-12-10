@@ -13,7 +13,7 @@ describe('adding people to a complaint', () => {
     expect(c.participantIds).toEqual(expect.arrayContaining(['u_member2', 'u_moderator', 'u_member3', 'u_admin']));
 
     const sys = db.messages.filter((m) => m.complaintId === 'c_102' && m.kind === 'system').map((m) => m.text);
-    expect(sys).toContain('Admin added Ramesh and Imran to this complaint');
+    expect(sys).toContain('Admin added Ramesh (Patel Engineering) and Imran (Khan Steel Works) to this complaint');
 
     const notes = db.notifications.filter((n) => n.kind === 'added_to_complaint' && n.complaintId === 'c_102');
     expect(notes.map((n) => n.toUserId).sort()).toEqual(['u_member3', 'u_moderator']);
@@ -25,7 +25,7 @@ describe('adding people to a complaint', () => {
     const ctx = testCtx();
     E.addPeople(db, ctx, 'u_moderator', 'c_103', ['u_member4']);
     const sys = db.messages.filter((m) => m.complaintId === 'c_103').map((m) => m.text);
-    expect(sys).toContain('Ramesh added Deepak to this complaint');
+    expect(sys).toContain('Ramesh (Patel Engineering) added Deepak (Joshi Packaging) to this complaint');
   });
 
   it('someone outside the thread cannot add people', () => {

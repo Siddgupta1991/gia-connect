@@ -1,5 +1,5 @@
 import type { BroadcastInput, NewComplaintInput } from '../domain/engine';
-import type { ProfileChanges } from '../domain/accounts';
+import type { ProfileChanges, StaffInput } from '../domain/accounts';
 import type {
   AccountEvent,
   AppNotification,
@@ -66,6 +66,8 @@ export interface Repository {
   stepDown(actorId: string, password: string): Promise<void>;
   /** Sets and returns a temporary password the member must change at next sign-in. */
   resetMemberPassword(actorId: string, userId: string): Promise<string>;
+  /** Admin creates a sub-admin or admin. Returns the account and its one-time temporary password. */
+  createStaff(actorId: string, input: StaffInput): Promise<{ user: PublicUser; password: string }>;
   decideProfileChange(actorId: string, userId: string, approve: boolean): Promise<void>;
   accountHistory(actorId: string, userId: string): Promise<AccountEvent[]>;
 
@@ -81,6 +83,7 @@ export interface Repository {
   createComplaint(actorId: string, input: NewComplaintInput): Promise<Complaint>;
   joinComplaint(actorId: string, complaintId: string): Promise<Complaint>;
   addPeople(actorId: string, complaintId: string, userIds: string[]): Promise<number>;
+  removePerson(actorId: string, complaintId: string, userId: string): Promise<void>;
   setSeverity(actorId: string, complaintId: string, severity: Severity): Promise<void>;
   changeStatus(actorId: string, complaintId: string, to: Status): Promise<void>;
   reopenComplaint(actorId: string, complaintId: string, reason: string): Promise<void>;

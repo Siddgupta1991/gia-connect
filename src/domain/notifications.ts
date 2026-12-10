@@ -1,5 +1,5 @@
 import { getCategory } from './categories';
-import { complaintNo, STATUS_LABEL } from './labels';
+import { complaintNo, STATUS_LABEL, displayName } from './labels';
 import type { AppNotification, Audience, Complaint, NotificationKind, Status, User } from './types';
 import { isActive, threadMemberIds, unique } from './visibility';
 
@@ -28,7 +28,7 @@ export function complaintRaised(users: Person[], actor: Person, c: Complaint): N
     toUserIds: excludeActor(adminIds(users), actor.id),
     kind: 'complaint_raised',
     title: `New complaint ${complaintNo(c.number)}`,
-    body: `${actor.name} reported ${c.subCategory} at ${c.location}`,
+    body: `${displayName(actor)} reported ${c.subCategory} at ${c.location}`,
     complaintId: c.id,
   };
 }
@@ -37,7 +37,7 @@ export function complaintJoined(users: Person[], actor: Person, c: Complaint): N
   return {
     toUserIds: excludeActor([...adminIds(users), c.createdBy], actor.id),
     kind: 'complaint_raised',
-    title: `${actor.name} also reported this`,
+    title: `${displayName(actor)} also reported this`,
     body: `${complaintNo(c.number)} ${c.subCategory} at ${c.location}`,
     complaintId: c.id,
   };
@@ -54,6 +54,16 @@ export function peopleAdded(actor: Person, c: Complaint, addedIds: string[]): No
 }
 
 /** Status change goes to the complainant and all participants. A move to Fixed asks the complainant to confirm. */
+export function personRemoved(actor: Person, c: Complaint, userId: string): NotificationDraft {
+  return {
+    toUserIds: excludeActor([userId], actor.id),
+    kind: 'status_changed',
+    title: `You were removed from ${complaintNo(c.number)}`,
+    body: `${c.subCategory} at ${c.location}`,
+    complaintId: null,
+  };
+}
+
 export function statusChanged(actor: Person, c: Complaint, to: Status): NotificationDraft[] {
   const everyone = excludeActor(threadMemberIds(c), actor.id);
   if (to === 'fixed') {
@@ -65,7 +75,7 @@ export function statusChanged(actor: Person, c: Complaint, to: Status): Notifica
         toUserIds: complainant,
         kind: 'status_changed',
         title: `Please confirm the fix for ${complaintNo(c.number)}`,
-        body: `${actor.name} says this ${c.subCategory.toLowerCase()} issue is fixed. Tap to confirm or reopen.`,
+        body: `${displayName(actor)} says this ${c.subCategory.toLowerCase()} issue is fixed. Tap to confirm or reopen.`,
         complaintId: c.id,
       });
     }
@@ -116,7 +126,7 @@ export function newMessage(actor: Person, c: Complaint, text: string): Notificat
     toUserIds: excludeActor(threadMemberIds(c), actor.id),
     kind: 'new_message',
     title: `New message in ${complaintNo(c.number)}`,
-    body: `${actor.name}: ${text.length > 80 ? `${text.slice(0, 77)}...` : text}`,
+    body: `${displayName(actor)}: ${text.length > 80 ? `${text.slice(0, 77)}...` : text}`,
     complaintId: c.id,
   };
 }
@@ -228,7 +238,7 @@ export function profileChangeDecided(userId: string, approved: boolean): Notific
 }
 
 export function roleChanged(userId: string, role: User['role']): NotificationDraft {
-  const label = role === 'admin' ? 'an Admin' : role === 'moderator' ? 'a Moderator' : 'a Member';
+  const label = role === 'admin' ? 'an Admin' : role === 'moderator' ? 'a Sub-admin' : 'a Member';
   return {
     toUserIds: [userId],
     kind: 'account',

@@ -110,9 +110,22 @@ const forbid = await moderator.call('changeStatus', { complaintId: cid, to: 'in_
 ok(/not found/i.test(forbid.error ?? ''), 'moderator not on the complaint is refused');
 const modId = (await moderator.c.auth.getUser()).data.user.id;
 ok(!(await admin.call('addPeople', { complaintId: cid, userIds: [modId] })).error, 'admin adds the moderator');
+// Admin removes someone from a complaint.
+const m2Id = (await member2.c.auth.getUser()).data.user.id;
+ok(!(await admin.call('addPeople', { complaintId: cid, userIds: [m2Id] })).error, 'admin adds member2');
+ok((await member2.c.from('complaints').select('id').eq('id', cid)).data.length === 1, 'member2 now sees the complaint');
+ok(/Only the admin/.test((await moderator.call('removePerson', { complaintId: cid, userId: m2Id })).error ?? ''), 'sub-admin cannot remove people');
+ok(/cannot be removed/.test((await admin.call('removePerson', { complaintId: cid, userId: meId })).error ?? ''), 'the complainant cannot be removed');
+ok(!(await admin.call('removePerson', { complaintId: cid, userId: m2Id })).error, 'admin removes member2');
+ok((await member2.c.from('complaints').select('id').eq('id', cid)).data.length === 0, 'member2 no longer sees the complaint');
 ok(!(await moderator.call('changeStatus', { complaintId: cid, to: 'in_progress' })).error, 'moderator starts work');
 const chatPath = (await upload(moderator, 'media')).path;
 ok(!(await moderator.call('sendMessage', { complaintId: cid, text: 'Fixed, see photo', attachments: [{ kind: 'image', uri: chatPath, width: 1, height: 1, durationMs: null }] })).error, 'moderator sends a photo in chat');
+const voice = await upload(moderator, 'media', 'audio/mp4');
+ok(!voice.error && voice.path.endsWith('.m4a'), `voice note uploads (${voice.error ?? voice.path})`);
+ok(!(await moderator.call('sendMessage', { complaintId: cid, text: '', attachments: [{ kind: 'audio', uri: voice.path, width: 0, height: 0, durationMs: 4000 }] })).error, 'moderator sends a voice note');
+const voiceAlert = (await member.c.from('notifications').select('body').eq('complaint_id', cid).order('created_at', { ascending: false }).limit(1)).data[0]?.body ?? '';
+ok(/Sent a voice note/.test(voiceAlert) && /\(Patel Engineering\)/.test(voiceAlert), `voice note alert names the company (${voiceAlert})`);
 ok(!(await moderator.call('changeStatus', { complaintId: cid, to: 'fixed' })).error, 'moderator marks fixed');
 const msgsBefore = (await member.c.from('messages').select('id').eq('complaint_id', cid)).data.length;
 ok(!(await member.call('resolveComplaint', { complaintId: cid })).error, 'member confirms the fix');
@@ -187,6 +200,26 @@ ok(gone?.name === 'Deleted member' && gone.status === 'deleted', 'profile is ano
 ok((await admin.c.from('profile_private').select('id').eq('id', newId)).data.length === 0, 'contact details are deleted');
 const relog = createClient(URL, KEY, { auth: { persistSession: false } });
 ok(!!(await relog.auth.signInWithPassword({ email: newEmail, password: 'Smoke67890' })).error, 'cannot sign in after deletion');
+
+
+// ----- Sub-admins created by the admin -----
+const staffEmail = `smoke-staff-${stamp}@users.gia-connect.app`;
+const staffInput = { name: 'Smoke Staff', email: staffEmail, mobile: `97${stamp}`, industryName: 'GIA Office', role: 'moderator' };
+ok(/Only the admin/.test((await moderator.call('createStaff', { input: staffInput })).error ?? ''), 'sub-admin cannot create staff');
+const made = await admin.call('createStaff', { input: staffInput });
+ok(!made.error && made.data?.user.role === 'moderator' && /^[A-Z]{4}\d{4}$/.test(made.data?.password ?? ''), `admin creates a sub-admin (${made.error ?? 'ok'})`);
+const made2 = await admin.call('createStaff', { input: { ...staffInput, email: `smoke-staff2-${stamp}@users.gia-connect.app`, mobile: `96${stamp}` } });
+ok(!made2.error, `a second staff account without membership number is fine (${made2.error ?? 'ok'})`);
+ok(/email already exists/.test((await admin.call('createStaff', { input: staffInput })).error ?? ''), 'duplicate staff email refused');
+const staff = await as(staffEmail, made.data.password);
+const staffMe = (await staff.c.from('profiles').select('role,must_change_password,status').eq('id', made.data.user.id)).data[0];
+ok(staffMe?.role === 'moderator' && staffMe.must_change_password === true && staffMe.status === 'approved', 'sub-admin is active and must change the password');
+ok((await staff.c.from('profile_private').select('mobile').eq('id', meId)).data.length === 1, 'sub-admin sees member contact details');
+ok(!(await admin.call('setRole', { userId: made.data.user.id, role: 'member' })).error, 'admin removes the sub-admin role');
+ok((await admin.c.from('profiles').select('role').eq('id', made.data.user.id)).data[0]?.role === 'member', 'now a member');
+ok(!(await staff.call('deleteAccount', { password: made.data.password })).error, 'clean up staff account 1');
+const staff2 = await as(`smoke-staff2-${stamp}@users.gia-connect.app`, made2.data.password);
+ok(!(await staff2.call('deleteAccount', { password: made2.data.password })).error, 'clean up staff account 2');
 
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');

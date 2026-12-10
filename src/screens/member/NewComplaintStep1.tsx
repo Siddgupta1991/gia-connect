@@ -12,6 +12,7 @@ import type { CategoryId } from '../../domain/types';
 import type { RootScreenProps } from '../../navigation/types';
 import { colors, layout } from '../../theme';
 import { t } from '../../i18n';
+import { ResolveNotice } from '../../components/ResolveNotice';
 
 export function NewComplaintStep1Screen({ navigation }: RootScreenProps<'NewComplaintStep1'>) {
   const insets = useSafeAreaInsets();
@@ -22,6 +23,7 @@ export function NewComplaintStep1Screen({ navigation }: RootScreenProps<'NewComp
     <Screen>
       <ScreenHeader title="New complaint" back />
       <ScrollView contentContainerStyle={styles.scroll}>
+        <ResolveNotice />
         <StepProgress step={1} of={2} />
         <AppText variant="sectionTitle">{t('What is the problem?')}</AppText>
         <View style={styles.grid}>

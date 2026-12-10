@@ -2,7 +2,7 @@
   "expo": {
     "name": "GIA Connect",
     "slug": "gia-connect",
-    "version": "1.4.1",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -10,11 +10,11 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.intalliatech24.giaconnect",
-      "buildNumber": "7"
+      "buildNumber": "8"
     },
     "android": {
       "package": "com.intalliatech24.giaconnect",
-      "versionCode": 7,
+      "versionCode": 8,
       "adaptiveIcon": {
         "backgroundColor": "#4F46E5",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -56,7 +56,28 @@
         {
           "locationWhenInUsePermission": "GIA Connect uses your location only when you tap \"Use my current location\", to pin the exact spot of a complaint."
         }
-      ]
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "GIA Connect uses the microphone to record voice notes and to type what you say.",
+          "recordAudioAndroid": true,
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "GIA Connect uses the microphone to record voice notes and to type what you say.",
+          "speechRecognitionPermission": "GIA Connect turns what you say into text when you tap the microphone.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.tts"
+          ]
+        }
+      ],
+      "expo-sharing"
     ],
     "extra": {
       "eas": {

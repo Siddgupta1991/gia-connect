@@ -14,17 +14,20 @@ export const LIMITS = {
   reasonMin: 5,
   attachmentsMax: 3,
   videoMaxSeconds: 30,
+  voiceMaxSeconds: 180,
 } as const;
 
 /** Returns an error message, or null when the list is fine. */
 export function validateAttachments(list: { kind: string; uri: string; durationMs: number | null }[]): string | null {
-  if (list.length > LIMITS.attachmentsMax) return `Add up to ${LIMITS.attachmentsMax} photos or videos`;
+  if (list.length > LIMITS.attachmentsMax) return `Add up to ${LIMITS.attachmentsMax} photos, videos or voice notes`;
   for (const a of list) {
-    if (a.kind !== 'image' && a.kind !== 'video') return 'Only photos and videos can be added';
+    if (a.kind !== 'image' && a.kind !== 'video' && a.kind !== 'audio') return 'Only photos, videos and voice notes can be added';
     if (!a.uri) return 'A photo or video could not be read';
     // One second of slack, because recorders round up.
     if (a.kind === 'video' && (a.durationMs ?? 0) > (LIMITS.videoMaxSeconds + 1) * 1000)
       return `Videos must be ${LIMITS.videoMaxSeconds} seconds or shorter`;
+    if (a.kind === 'audio' && (a.durationMs ?? 0) > (LIMITS.voiceMaxSeconds + 1) * 1000)
+      return 'Voice notes must be 3 minutes or shorter';
   }
   return null;
 }
@@ -66,7 +69,8 @@ export const normMembership = (s: string) => s.trim().toUpperCase().replace(/\s+
 /** Two membership numbers are the same when their letters and digits match ("GIA-77" = "gia 77"). */
 export const membershipKey = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-export function validateProfile(input: ProfileFields): Partial<Record<keyof ProfileFields, string>> {
+/** `staff`: sub-admins and admins, who may not be member companies, can leave membership, plot and address blank. */
+export function validateProfile(input: ProfileFields, staff = false): Partial<Record<keyof ProfileFields, string>> {
   const e: Partial<Record<keyof ProfileFields, string>> = {};
   if (input.name.trim().length < 2) e.name = 'Enter your full name';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normEmail(input.email))) e.email = 'Enter a valid email address';
@@ -74,10 +78,12 @@ export function validateProfile(input: ProfileFields): Partial<Record<keyof Prof
   if (!input.industryName.trim()) e.industryName = 'Enter your company name';
   if (!DESIGNATIONS.includes(input.designation)) e.designation = 'Pick your designation';
   const mno = normMembership(input.membershipNo);
-  if (!mno) e.membershipNo = 'Enter your GIA membership number';
+  if (!mno && !staff) e.membershipNo = 'Enter your GIA membership number';
   else if (mno.length > 30) e.membershipNo = 'Membership number is too long';
-  if (!input.plotNo.trim()) e.plotNo = 'Enter your plot number';
-  if (input.address.trim().length < LIMITS.addressMin) e.address = 'Enter your full address';
+  if (!input.plotNo.trim() && !staff) e.plotNo = 'Enter your plot number';
+  if (staff && !input.address.trim()) {
+    // blank is fine for staff
+  } else if (input.address.trim().length < LIMITS.addressMin) e.address = 'Enter your full address';
   else if (input.address.trim().length > LIMITS.addressMax) e.address = `Keep it under ${LIMITS.addressMax} characters`;
   return e;
 }

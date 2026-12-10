@@ -3,9 +3,10 @@ import { FlatList, View } from 'react-native';
 import { AppText } from '../../components/AppText';
 import { RoleTag } from '../../components/Badges';
 import { ChipRow } from '../../components/Chip';
-import { Screen, ScreenHeader } from '../../components/Layout';
+import { IconButton, Screen, ScreenHeader } from '../../components/Layout';
 import type { PublicUser } from '../../domain/types';
 import { t } from '../../i18n';
+import { useRootNav } from '../../navigation/types';
 import { useData } from '../../state/DataContext';
 import { colors, layout } from '../../theme';
 import { matchesPerson, PersonRow, SearchBox } from '../shared/Directory';
@@ -21,6 +22,7 @@ export function needsDecision(u: PublicUser): boolean {
 /** Admin: approve sign-ups and manage every account. */
 export function PeopleScreen() {
   const { users } = useData();
+  const nav = useRootNav();
   const requests = users.filter(needsDecision);
   const [tab, setTab] = useState<Tab>(requests.length > 0 ? 'requests' : 'active');
   const [q, setQ] = useState('');
@@ -37,7 +39,10 @@ export function PeopleScreen() {
 
   return (
     <Screen>
-      <ScreenHeader title="People" subtitle={t('{n} members', { n: users.filter((u) => u.status === 'approved').length })} back />
+      <ScreenHeader title="People" subtitle={t('{n} members', { n: users.filter((u) => u.status === 'approved').length })}
+        back
+        right={<IconButton icon="user-plus" label={t('Create sub-admin')} onPress={() => nav.navigate('CreateStaff')} />}
+      />
       <View style={{ paddingBottom: 8 }}>
         <ChipRow<Tab>
           options={[
@@ -65,11 +70,11 @@ export function PeopleScreen() {
             person={item}
             sub={
               item.status === 'pending'
-                ? `${t('New')} · ${item.industryName} · ${t('Membership no. {n}', { n: item.membershipNo })}`
+                ? `${t('New')} · ${t('Membership no. {n}', { n: item.membershipNo })}`
                 : needsDecision(item)
                   ? t('Asked to change company or membership')
                   : item.status !== 'approved'
-                    ? `${t(STATUS_TEXT[item.status])} · ${item.industryName}`
+                    ? t(STATUS_TEXT[item.status])
                     : undefined
             }
             right={item.role !== 'member' ? <RoleTag role={item.role} /> : null}

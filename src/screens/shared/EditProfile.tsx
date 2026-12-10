@@ -35,11 +35,12 @@ export function EditProfileScreen({ navigation }: RootScreenProps<'EditProfile'>
   const [serverErrors, setServerErrors] = useState<Partial<Record<keyof ProfileFields, string>>>({});
   const [busy, setBusy] = useState(false);
 
-  const errors = { ...validateProfile(form), ...serverErrors };
+  const staff = me.role !== 'member';
+  const errors = { ...validateProfile(form, staff), ...serverErrors };
   const needsApproval = me.status === 'approved';
 
   const save = async () => {
-    if (Object.keys(validateProfile(form)).length > 0) return;
+    if (Object.keys(validateProfile(form, staff)).length > 0) return;
     setBusy(true);
     try {
       const r = await repo.updateProfile(me.id, { ...form, ...(photo ? { photoUri: photo } : {}) });

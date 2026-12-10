@@ -11,6 +11,7 @@ import { AppText } from './AppText';
 import { BottomSheet } from './Overlays';
 import { useToast } from './Toast';
 import { t } from '../i18n';
+import { VoicePlayer, VoiceRecorderSheet } from './Voice';
 
 type Media = Attachment | AttachmentDraft;
 
@@ -19,10 +20,11 @@ export function formatDuration(ms: number | null): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-const SOURCES: { key: PickSource; label: string; icon: 'camera' | 'video' | 'image' }[] = [
+const SOURCES: { key: PickSource | 'voice'; label: string; icon: 'camera' | 'video' | 'image' | 'mic' }[] = [
   { key: 'photo', label: 'Take photo', icon: 'camera' },
   { key: 'video', label: `Record video (up to ${LIMITS.videoMaxSeconds} sec)`, icon: 'video' },
   { key: 'library', label: 'Choose from gallery', icon: 'image' },
+  { key: 'voice', label: 'Record voice note (up to 3 min)', icon: 'mic' },
 ];
 
 /** Bottom sheet with the three ways to add media. Calls onPicked with what the person chose. */
@@ -38,9 +40,14 @@ export function AttachSheet({
   onPicked: (drafts: AttachmentDraft[]) => void;
 }) {
   const toast = useToast();
+  const [recording, setRecording] = useState(false);
 
-  const choose = (source: PickSource) => {
+  const choose = (source: PickSource | 'voice') => {
     onClose();
+    if (source === 'voice') {
+      setTimeout(() => setRecording(true), 350);
+      return;
+    }
     // Let the sheet finish closing first. iOS cannot open the camera while a modal is dismissing.
     setTimeout(async () => {
       try {
@@ -54,7 +61,9 @@ export function AttachSheet({
   };
 
   return (
-    <BottomSheet visible={visible} onClose={onClose} title="Add photo or video">
+    <>
+    <VoiceRecorderSheet visible={recording} onClose={() => setRecording(false)} onRecorded={(d) => onPicked([d])} />
+    <BottomSheet visible={visible} onClose={onClose} title="Add photo, video or voice note">
       {SOURCES.map((s) => (
         <Pressable
           key={s.key}
@@ -67,7 +76,7 @@ export function AttachSheet({
             <Feather name={s.icon} size={22} color={colors.primary} />
           </View>
           <AppText variant="bodyStrong" style={{ flex: 1 }}>
-            {s.label}
+            {t(s.label)}
           </AppText>
         </Pressable>
       ))}
@@ -75,6 +84,7 @@ export function AttachSheet({
         You can add {remaining} more. Up to {LIMITS.attachmentsMax} in total.
       </AppText>
     </BottomSheet>
+    </>
   );
 }
 
@@ -134,9 +144,15 @@ export function DraftStrip({ items, onRemove, size = 72 }: { items: AttachmentDr
   if (items.length === 0) return null;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip} keyboardShouldPersistTaps="handled">
-      {items.map((d, i) => (
-        <MediaTile key={`${d.uri}-${i}`} item={d} size={size} onRemove={() => onRemove(i)} />
-      ))}
+      {items.map((d, i) =>
+        d.kind === 'audio' ? (
+          <View key={`${d.uri}-${i}`} style={{ height: size, justifyContent: 'center' }}>
+            <VoicePlayer uri={d.uri} durationMs={d.durationMs} width={200} onRemove={() => onRemove(i)} />
+          </View>
+        ) : (
+          <MediaTile key={`${d.uri}-${i}`} item={d} size={size} onRemove={() => onRemove(i)} />
+        ),
+      )}
     </ScrollView>
   );
 }
@@ -145,13 +161,20 @@ export function DraftStrip({ items, onRemove, size = 72 }: { items: AttachmentDr
 export function MediaGallery({ items, size = 96 }: { items: Media[] | undefined; size?: number }) {
   const [open, setOpen] = useState<Media | null>(null);
   if (!items || items.length === 0) return null;
+  const visual = items.filter((a) => a.kind !== 'audio');
+  const voices = items.filter((a) => a.kind === 'audio');
   return (
     <>
-      <View style={styles.gallery}>
-        {items.map((a, i) => (
-          <MediaTile key={'id' in a ? a.id : `${a.uri}-${i}`} item={a} size={size} onPress={() => setOpen(a)} />
-        ))}
-      </View>
+      {visual.length > 0 ? (
+        <View style={styles.gallery}>
+          {visual.map((a, i) => (
+            <MediaTile key={'id' in a ? a.id : `${a.uri}-${i}`} item={a} size={size} onPress={() => setOpen(a)} />
+          ))}
+        </View>
+      ) : null}
+      {voices.map((a, i) => (
+        <VoicePlayer key={'id' in a ? a.id : `${a.uri}-${i}`} uri={a.uri} durationMs={a.durationMs} />
+      ))}
       {open ? <MediaViewer item={open} onClose={() => setOpen(null)} /> : null}
     </>
   );

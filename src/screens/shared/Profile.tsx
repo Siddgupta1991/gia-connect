@@ -23,6 +23,7 @@ import { APP_VERSION, MADE_BY } from '../../utils/appInfo';
 import { needsDecision } from '../admin/People';
 
 function Row({ icon, label, value, note }: { icon: ComponentProps<typeof Feather>['name']; label: string; value: string; note?: string }) {
+  if (!value && !note) return null;
   return (
     <View style={styles.row}>
       <Feather name={icon} size={20} color={colors.textSecondary} />

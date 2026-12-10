@@ -15,6 +15,21 @@ export function videoMime(uri: string): string {
   return VIDEO_MIME[m ? m[1].toLowerCase() : ''] ?? 'video/mp4';
 }
 
+const AUDIO_MIME: Record<string, string> = {
+  m4a: 'audio/mp4',
+  mp4: 'audio/mp4',
+  aac: 'audio/aac',
+  webm: 'audio/webm',
+  weba: 'audio/webm',
+  mp3: 'audio/mpeg',
+};
+
+/** Voice notes: m4a on phones, webm in the browser. blob: urls have no extension, so the caller may pass the type. */
+export function audioMime(uri: string, fallback = 'audio/mp4'): string {
+  const m = /\.([a-z0-9]{2,5})(?:\?|#|$)/i.exec(uri);
+  return AUDIO_MIME[m ? m[1].toLowerCase() : ''] ?? fallback;
+}
+
 export interface PreparedUpload {
   bytes: ArrayBuffer;
   mime: string;

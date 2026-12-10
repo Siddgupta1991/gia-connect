@@ -8,6 +8,7 @@ import { Screen, ScreenHeader } from '../../components/Layout';
 import { DESIGNATION_LABEL } from '../../components/ProfileForm';
 import { useToast } from '../../components/Toast';
 import type { PublicUser } from '../../domain/types';
+import { displayName } from '../../domain/labels';
 import { t } from '../../i18n';
 import { useRootNav } from '../../navigation/types';
 import { useMe } from '../../state/AuthContext';
@@ -57,10 +58,10 @@ export function PersonRow({ person, right, sub }: { person: PublicUser; right?: 
       <Avatar name={person.name} photo={person.photoUri} size={48} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <AppText variant="bodyStrong" numberOfLines={1}>
-          {person.name}
+          {displayName(person)}
         </AppText>
         <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
-          {sub ?? `${person.industryName} · ${t(DESIGNATION_LABEL[person.designation])} · ${t('Plot {p}', { p: person.plotNo })}`}
+          {sub ?? `${t(DESIGNATION_LABEL[person.designation])} · ${t('Plot {p}', { p: person.plotNo })}`}
         </AppText>
       </View>
       {right}

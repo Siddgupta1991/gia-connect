@@ -6,7 +6,7 @@
 import { getActiveActor } from './accounts';
 import { getCategory } from './categories';
 import { DomainError } from './errors';
-import { firstName, normaliseLocation, SEVERITY_LABEL, STATUS_LABEL } from './labels';
+import { displayName, normaliseLocation, SEVERITY_LABEL, shortName, STATUS_LABEL } from './labels';
 import { transitionKind } from './lifecycle';
 import * as N from './notifications';
 import type {
@@ -66,7 +66,7 @@ function joinAsWorker(actor: User, c: Complaint) {
 }
 
 function actorLabel(actor: User): string {
-  return actor.role === 'admin' ? 'Admin' : firstName(actor.name);
+  return actor.role === 'admin' ? 'Admin' : shortName(actor);
 }
 
 function joinNames(names: string[]): string {
@@ -98,7 +98,7 @@ function toAttachments(ctx: Ctx, drafts: AttachmentDraft[] = []): Attachment[] {
     uri: d.uri,
     width: d.width,
     height: d.height,
-    durationMs: d.kind === 'video' ? d.durationMs : null,
+    durationMs: d.kind === 'image' ? null : d.durationMs,
   }));
 }
 
@@ -157,7 +157,7 @@ export function createComplaint(db: Database, ctx: Ctx, actorId: string, input: 
     geo,
   };
   db.complaints.push(c);
-  systemMessage(db, ctx, c.id, `${actor.name} raised this complaint`);
+  systemMessage(db, ctx, c.id, `${displayName(actor)} raised this complaint`);
   notify(db, ctx, [N.complaintRaised(db.users, actor, c)]);
   return c;
 }
@@ -171,7 +171,7 @@ export function joinComplaint(db: Database, ctx: Ctx, actorId: string, complaint
   if (isInThread(actor.id, c)) return c;
   c.joinedByIds.push(actor.id);
   c.updatedAt = ctx.now();
-  systemMessage(db, ctx, c.id, `${actor.name} also reported this`);
+  systemMessage(db, ctx, c.id, `${displayName(actor)} also reported this`);
   notify(db, ctx, [N.complaintJoined(db.users, actor, c)]);
   return c;
 }
@@ -185,10 +185,27 @@ export function addPeople(db: Database, ctx: Ctx, actorId: string, complaintId: 
   joinAsWorker(actor, c);
   c.participantIds.push(...added);
   c.updatedAt = ctx.now();
-  const names = added.map((id) => firstName(getUser(db, id).name));
+  const names = added.map((id) => shortName(getUser(db, id)));
   systemMessage(db, ctx, c.id, `${actorLabel(actor)} added ${joinNames(names)} to this complaint`);
   notify(db, ctx, [N.peopleAdded(actor, c, added)]);
   return added;
+}
+
+/** The admin takes someone out of a complaint. The person who raised it always stays. */
+export function removePerson(db: Database, ctx: Ctx, actorId: string, complaintId: string, userId: string) {
+  const actor = getActiveActor(db, actorId);
+  const c = getComplaintFor(db, actor, complaintId);
+  if (actor.role !== 'admin') throw new DomainError('Only the admin can remove people');
+  if (c.status === 'resolved') throw new DomainError('This complaint is already resolved');
+  if (userId === c.createdBy) throw new DomainError('The person who raised the complaint cannot be removed');
+  if (userId === actor.id) throw new DomainError('You cannot remove yourself');
+  if (!c.participantIds.includes(userId) && !c.joinedByIds.includes(userId)) throw new DomainError('This person is not in the complaint');
+  const person = getUser(db, userId);
+  c.participantIds = c.participantIds.filter((id) => id !== userId);
+  c.joinedByIds = c.joinedByIds.filter((id) => id !== userId);
+  c.updatedAt = ctx.now();
+  systemMessage(db, ctx, c.id, `${actorLabel(actor)} removed ${shortName(person)} from this complaint`);
+  notify(db, ctx, [N.personRemoved(actor, c, userId)]);
 }
 
 export function setSeverity(db: Database, ctx: Ctx, actorId: string, complaintId: string, severity: Severity) {
@@ -277,7 +294,10 @@ export function sendMessage(
 /** "Sent a photo", "Sent 2 videos", "Sent 3 photos and videos". */
 export function mediaSummary(list: { kind: string }[]): string {
   const photos = list.filter((a) => a.kind === 'image').length;
-  const videos = list.length - photos;
+  const voices = list.filter((a) => a.kind === 'audio').length;
+  const videos = list.length - photos - voices;
+  if (voices === list.length) return voices === 1 ? 'Sent a voice note' : `Sent ${voices} voice notes`;
+  if (voices) return `Sent ${list.length} attachments`;
   if (photos && videos) return `Sent ${list.length} photos and videos`;
   if (videos) return videos === 1 ? 'Sent a video' : `Sent ${videos} videos`;
   return photos === 1 ? 'Sent a photo' : `Sent ${photos} photos`;

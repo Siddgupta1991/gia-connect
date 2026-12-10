@@ -23,6 +23,8 @@ import { errorText } from '../../state/DataContext';
 import { colors, layout } from '../../theme';
 import { accuracyText, openInMaps } from '../../utils/maps';
 import { t } from '../../i18n';
+import { ResolveNotice } from '../../components/ResolveNotice';
+import { appendText, DictateButton } from '../../components/Voice';
 
 export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'NewComplaintStep2'>) {
   const { category, subCategory } = route.params;
@@ -86,6 +88,7 @@ export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'
       <ScreenHeader title="New complaint" back />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <ResolveNotice />
           <StepProgress step={2} of={2} />
           <View style={styles.picked}>
             <CategoryIcon category={category} size={40} />
@@ -162,15 +165,21 @@ export function NewComplaintStep2Screen({ navigation, route }: RootScreenProps<'
             maxLength={LIMITS.descriptionMax + 20}
             placeholder={t('What did you see? Since when?')}
           />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: -8 }}>
+            <DictateButton onText={(s) => setDescription((d) => appendText(d, s).slice(0, LIMITS.descriptionMax))} />
+            <AppText variant="caption" color={colors.textSecondary} style={{ flex: 1 }}>
+              {t('Tap the mic and speak, in Hindi or English. You can also add a voice note below.')}
+            </AppText>
+          </View>
           <View style={{ gap: 4 }}>
-            <AppText variant="label">Photos or videos (optional)</AppText>
+            <AppText variant="label">Photos, videos or voice note (optional)</AppText>
             <AppText variant="caption" color={colors.textSecondary}>
               Up to {LIMITS.attachmentsMax}. Videos up to {LIMITS.videoMaxSeconds} seconds.
             </AppText>
             <DraftStrip items={media} onRemove={(i) => setMedia((m) => m.filter((_, j) => j !== i))} />
             {remaining > 0 ? (
               <Button
-                title={media.length === 0 ? 'Add photo or video' : 'Add more'}
+                title={media.length === 0 ? 'Add photo, video or voice note' : 'Add more'}
                 icon="camera"
                 variant="secondary"
                 compact

@@ -72,7 +72,7 @@ function notify(db: Database, ctx: Ctx, drafts: N.NotificationDraft[]) {
   db.notifications.push(...N.materialise(drafts, ctx.now(), ctx.id));
 }
 
-const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', moderator: 'Moderator', member: 'Member' };
+const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', moderator: 'Sub-admin', member: 'Member' };
 
 /** Email, mobile and membership number each belong to one account. Deleted accounts free them. */
 export function checkUnique(
@@ -85,7 +85,7 @@ export function checkUnique(
     throw new DomainError('An account with this email already exists', 'email');
   if (fields.mobile !== undefined && others.some((u) => normMobile(u.mobile) === normMobile(fields.mobile!)))
     throw new DomainError('An account with this mobile number already exists', 'mobile');
-  if (fields.membershipNo !== undefined) {
+  if (fields.membershipNo !== undefined && membershipKey(fields.membershipNo)) {
     const m = membershipKey(fields.membershipNo);
     if (others.some((u) => membershipKey(u.membershipNo) === m || (u.pendingMembershipNo && membershipKey(u.pendingMembershipNo) === m)))
       throw new DomainError('This membership number is already used by another account', 'membershipNo');
@@ -141,6 +141,51 @@ export function register(db: Database, ctx: Ctx, input: RegisterInput): User {
   db.users.push(user);
   event(db, ctx, user.id, 'registered', user.id);
   notify(db, ctx, [N.memberRequest(db.users, user)]);
+  return user;
+}
+
+export interface StaffInput {
+  name: string;
+  email: string;
+  mobile: string;
+  industryName: string;
+  role: 'moderator' | 'admin';
+}
+
+/**
+ * The admin creates a sub-admin (or another admin) directly. The account is active at once and the
+ * person must replace the temporary password at first sign-in. The caller sets the password.
+ */
+export function createStaffAccount(db: Database, ctx: Ctx, actorId: string, input: StaffInput): User {
+  const admin = requireAdmin(db, actorId);
+  if (input.role !== 'moderator' && input.role !== 'admin') throw new DomainError('Pick a role');
+  const fields: ProfileFields = { ...input, designation: 'staff', membershipNo: '', plotNo: '', address: '' };
+  firstError(validateProfile(fields, true));
+  checkUnique(db.users, { email: input.email, mobile: input.mobile });
+  const now = ctx.now();
+  const user: User = {
+    id: ctx.id(),
+    email: normEmail(input.email),
+    password: '',
+    name: input.name.trim(),
+    mobile: normMobile(input.mobile),
+    address: '',
+    membershipNo: '',
+    industryName: input.industryName.trim(),
+    designation: 'staff',
+    plotNo: '',
+    photoUri: null,
+    role: input.role,
+    status: 'approved',
+    mustChangePassword: true,
+    pendingIndustryName: null,
+    pendingMembershipNo: null,
+    createdAt: now,
+    approvedAt: now,
+    approvedBy: admin.id,
+  };
+  db.users.push(user);
+  event(db, ctx, user.id, 'registered', admin.id, `Created by ${admin.name} as ${ROLE_LABEL[input.role]}`);
   return user;
 }
 
@@ -262,7 +307,7 @@ export function updateProfile(db: Database, ctx: Ctx, actorId: string, changes: 
     plotNo: changes.plotNo ?? u.plotNo,
     address: changes.address ?? u.address,
   };
-  firstError(validateProfile(merged));
+  firstError(validateProfile(merged, u.role !== 'member'));
   checkUnique(
     db.users,
     {

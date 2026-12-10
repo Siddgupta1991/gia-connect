@@ -68,6 +68,13 @@ var SEVERITY_LABEL = {
 function complaintNo(n) {
   return `#${n}`;
 }
+function displayName(u) {
+  const company = (u.industryName ?? "").trim();
+  return company && company !== u.name ? `${u.name} (${company})` : u.name;
+}
+function shortName(u) {
+  return displayName({ name: firstName(u.name), industryName: u.industryName });
+}
 function firstName(name) {
   return name.trim().split(/\s+/)[0] ?? name;
 }
@@ -121,7 +128,7 @@ function complaintRaised(users, actor, c) {
     toUserIds: excludeActor(adminIds(users), actor.id),
     kind: "complaint_raised",
     title: `New complaint ${complaintNo(c.number)}`,
-    body: `${actor.name} reported ${c.subCategory} at ${c.location}`,
+    body: `${displayName(actor)} reported ${c.subCategory} at ${c.location}`,
     complaintId: c.id
   };
 }
@@ -129,7 +136,7 @@ function complaintJoined(users, actor, c) {
   return {
     toUserIds: excludeActor([...adminIds(users), c.createdBy], actor.id),
     kind: "complaint_raised",
-    title: `${actor.name} also reported this`,
+    title: `${displayName(actor)} also reported this`,
     body: `${complaintNo(c.number)} ${c.subCategory} at ${c.location}`,
     complaintId: c.id
   };
@@ -143,6 +150,15 @@ function peopleAdded(actor, c, addedIds) {
     complaintId: c.id
   };
 }
+function personRemoved(actor, c, userId) {
+  return {
+    toUserIds: excludeActor([userId], actor.id),
+    kind: "status_changed",
+    title: `You were removed from ${complaintNo(c.number)}`,
+    body: `${c.subCategory} at ${c.location}`,
+    complaintId: null
+  };
+}
 function statusChanged(actor, c, to) {
   const everyone = excludeActor(threadMemberIds(c), actor.id);
   if (to === "fixed") {
@@ -154,7 +170,7 @@ function statusChanged(actor, c, to) {
         toUserIds: complainant,
         kind: "status_changed",
         title: `Please confirm the fix for ${complaintNo(c.number)}`,
-        body: `${actor.name} says this ${c.subCategory.toLowerCase()} issue is fixed. Tap to confirm or reopen.`,
+        body: `${displayName(actor)} says this ${c.subCategory.toLowerCase()} issue is fixed. Tap to confirm or reopen.`,
         complaintId: c.id
       });
     }
@@ -202,7 +218,7 @@ function newMessage(actor, c, text) {
     toUserIds: excludeActor(threadMemberIds(c), actor.id),
     kind: "new_message",
     title: `New message in ${complaintNo(c.number)}`,
-    body: `${actor.name}: ${text.length > 80 ? `${text.slice(0, 77)}...` : text}`,
+    body: `${displayName(actor)}: ${text.length > 80 ? `${text.slice(0, 77)}...` : text}`,
     complaintId: c.id
   };
 }
@@ -289,7 +305,7 @@ function profileChangeDecided(userId, approved) {
   };
 }
 function roleChanged(userId, role) {
-  const label = role === "admin" ? "an Admin" : role === "moderator" ? "a Moderator" : "a Member";
+  const label = role === "admin" ? "an Admin" : role === "moderator" ? "a Sub-admin" : "a Member";
   return {
     toUserIds: [userId],
     kind: "account",
@@ -313,15 +329,18 @@ var LIMITS = {
   messageMax: 1e3,
   reasonMin: 5,
   attachmentsMax: 3,
-  videoMaxSeconds: 30
+  videoMaxSeconds: 30,
+  voiceMaxSeconds: 180
 };
 function validateAttachments(list) {
-  if (list.length > LIMITS.attachmentsMax) return `Add up to ${LIMITS.attachmentsMax} photos or videos`;
+  if (list.length > LIMITS.attachmentsMax) return `Add up to ${LIMITS.attachmentsMax} photos, videos or voice notes`;
   for (const a of list) {
-    if (a.kind !== "image" && a.kind !== "video") return "Only photos and videos can be added";
+    if (a.kind !== "image" && a.kind !== "video" && a.kind !== "audio") return "Only photos, videos and voice notes can be added";
     if (!a.uri) return "A photo or video could not be read";
     if (a.kind === "video" && (a.durationMs ?? 0) > (LIMITS.videoMaxSeconds + 1) * 1e3)
       return `Videos must be ${LIMITS.videoMaxSeconds} seconds or shorter`;
+    if (a.kind === "audio" && (a.durationMs ?? 0) > (LIMITS.voiceMaxSeconds + 1) * 1e3)
+      return "Voice notes must be 3 minutes or shorter";
   }
   return null;
 }
@@ -335,7 +354,7 @@ function normMobile(s) {
 }
 var normMembership = (s) => s.trim().toUpperCase().replace(/\s+/g, " ");
 var membershipKey = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
-function validateProfile(input) {
+function validateProfile(input, staff = false) {
   const e = {};
   if (input.name.trim().length < 2) e.name = "Enter your full name";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normEmail(input.email))) e.email = "Enter a valid email address";
@@ -343,10 +362,11 @@ function validateProfile(input) {
   if (!input.industryName.trim()) e.industryName = "Enter your company name";
   if (!DESIGNATIONS.includes(input.designation)) e.designation = "Pick your designation";
   const mno = normMembership(input.membershipNo);
-  if (!mno) e.membershipNo = "Enter your GIA membership number";
+  if (!mno && !staff) e.membershipNo = "Enter your GIA membership number";
   else if (mno.length > 30) e.membershipNo = "Membership number is too long";
-  if (!input.plotNo.trim()) e.plotNo = "Enter your plot number";
-  if (input.address.trim().length < LIMITS.addressMin) e.address = "Enter your full address";
+  if (!input.plotNo.trim() && !staff) e.plotNo = "Enter your plot number";
+  if (staff && !input.address.trim()) {
+  } else if (input.address.trim().length < LIMITS.addressMin) e.address = "Enter your full address";
   else if (input.address.trim().length > LIMITS.addressMax) e.address = `Keep it under ${LIMITS.addressMax} characters`;
   return e;
 }
@@ -425,14 +445,14 @@ function event(db, ctx2, userId, kind, actorId, detail = "") {
 function notify(db, ctx2, drafts) {
   db.notifications.push(...materialise(drafts, ctx2.now(), ctx2.id));
 }
-var ROLE_LABEL = { admin: "Admin", moderator: "Moderator", member: "Member" };
+var ROLE_LABEL = { admin: "Admin", moderator: "Sub-admin", member: "Member" };
 function checkUnique(users, fields, exceptId) {
   const others = users.filter((u) => u.id !== exceptId && u.status !== "deleted");
   if (fields.email !== void 0 && others.some((u) => normEmail(u.email) === normEmail(fields.email)))
     throw new DomainError("An account with this email already exists", "email");
   if (fields.mobile !== void 0 && others.some((u) => normMobile(u.mobile) === normMobile(fields.mobile)))
     throw new DomainError("An account with this mobile number already exists", "mobile");
-  if (fields.membershipNo !== void 0) {
+  if (fields.membershipNo !== void 0 && membershipKey(fields.membershipNo)) {
     const m = membershipKey(fields.membershipNo);
     if (others.some((u) => membershipKey(u.membershipNo) === m || u.pendingMembershipNo && membershipKey(u.pendingMembershipNo) === m))
       throw new DomainError("This membership number is already used by another account", "membershipNo");
@@ -475,6 +495,38 @@ function register(db, ctx2, input) {
   db.users.push(user);
   event(db, ctx2, user.id, "registered", user.id);
   notify(db, ctx2, [memberRequest(db.users, user)]);
+  return user;
+}
+function createStaffAccount(db, ctx2, actorId, input) {
+  const admin2 = requireAdmin(db, actorId);
+  if (input.role !== "moderator" && input.role !== "admin") throw new DomainError("Pick a role");
+  const fields = { ...input, designation: "staff", membershipNo: "", plotNo: "", address: "" };
+  firstError(validateProfile(fields, true));
+  checkUnique(db.users, { email: input.email, mobile: input.mobile });
+  const now = ctx2.now();
+  const user = {
+    id: ctx2.id(),
+    email: normEmail(input.email),
+    password: "",
+    name: input.name.trim(),
+    mobile: normMobile(input.mobile),
+    address: "",
+    membershipNo: "",
+    industryName: input.industryName.trim(),
+    designation: "staff",
+    plotNo: "",
+    photoUri: null,
+    role: input.role,
+    status: "approved",
+    mustChangePassword: true,
+    pendingIndustryName: null,
+    pendingMembershipNo: null,
+    createdAt: now,
+    approvedAt: now,
+    approvedBy: admin2.id
+  };
+  db.users.push(user);
+  event(db, ctx2, user.id, "registered", admin2.id, `Created by ${admin2.name} as ${ROLE_LABEL[input.role]}`);
   return user;
 }
 function approveMember(db, ctx2, actorId, userId) {
@@ -572,7 +624,7 @@ function updateProfile(db, ctx2, actorId, changes) {
     plotNo: changes.plotNo ?? u.plotNo,
     address: changes.address ?? u.address
   };
-  firstError(validateProfile(merged));
+  firstError(validateProfile(merged, u.role !== "member"));
   checkUnique(
     db.users,
     {
@@ -717,7 +769,7 @@ function joinAsWorker(actor, c) {
   if (actor.role === "admin" && !c.participantIds.includes(actor.id)) c.participantIds.push(actor.id);
 }
 function actorLabel(actor) {
-  return actor.role === "admin" ? "Admin" : firstName(actor.name);
+  return actor.role === "admin" ? "Admin" : shortName(actor);
 }
 function joinNames(names) {
   if (names.length <= 1) return names.join("");
@@ -735,7 +787,7 @@ function toAttachments(ctx2, drafts = []) {
     uri: d.uri,
     width: d.width,
     height: d.height,
-    durationMs: d.kind === "video" ? d.durationMs : null
+    durationMs: d.kind === "image" ? null : d.durationMs
   }));
 }
 function chatAttachmentUris(db, complaintId) {
@@ -780,7 +832,7 @@ function createComplaint(db, ctx2, actorId, input) {
     geo
   };
   db.complaints.push(c);
-  systemMessage(db, ctx2, c.id, `${actor.name} raised this complaint`);
+  systemMessage(db, ctx2, c.id, `${displayName(actor)} raised this complaint`);
   notify2(db, ctx2, [complaintRaised(db.users, actor, c)]);
   return c;
 }
@@ -792,7 +844,7 @@ function joinComplaint(db, ctx2, actorId, complaintId) {
   if (isInThread(actor.id, c)) return c;
   c.joinedByIds.push(actor.id);
   c.updatedAt = ctx2.now();
-  systemMessage(db, ctx2, c.id, `${actor.name} also reported this`);
+  systemMessage(db, ctx2, c.id, `${displayName(actor)} also reported this`);
   notify2(db, ctx2, [complaintJoined(db.users, actor, c)]);
   return c;
 }
@@ -805,10 +857,25 @@ function addPeople(db, ctx2, actorId, complaintId, userIds) {
   joinAsWorker(actor, c);
   c.participantIds.push(...added);
   c.updatedAt = ctx2.now();
-  const names = added.map((id) => firstName(getUser2(db, id).name));
+  const names = added.map((id) => shortName(getUser2(db, id)));
   systemMessage(db, ctx2, c.id, `${actorLabel(actor)} added ${joinNames(names)} to this complaint`);
   notify2(db, ctx2, [peopleAdded(actor, c, added)]);
   return added;
+}
+function removePerson(db, ctx2, actorId, complaintId, userId) {
+  const actor = getActiveActor(db, actorId);
+  const c = getComplaintFor(db, actor, complaintId);
+  if (actor.role !== "admin") throw new DomainError("Only the admin can remove people");
+  if (c.status === "resolved") throw new DomainError("This complaint is already resolved");
+  if (userId === c.createdBy) throw new DomainError("The person who raised the complaint cannot be removed");
+  if (userId === actor.id) throw new DomainError("You cannot remove yourself");
+  if (!c.participantIds.includes(userId) && !c.joinedByIds.includes(userId)) throw new DomainError("This person is not in the complaint");
+  const person = getUser2(db, userId);
+  c.participantIds = c.participantIds.filter((id) => id !== userId);
+  c.joinedByIds = c.joinedByIds.filter((id) => id !== userId);
+  c.updatedAt = ctx2.now();
+  systemMessage(db, ctx2, c.id, `${actorLabel(actor)} removed ${shortName(person)} from this complaint`);
+  notify2(db, ctx2, [personRemoved(actor, c, userId)]);
 }
 function setSeverity(db, ctx2, actorId, complaintId, severity) {
   const actor = getActiveActor(db, actorId);
@@ -878,7 +945,10 @@ function sendMessage(db, ctx2, actorId, complaintId, text, drafts = []) {
 }
 function mediaSummary(list) {
   const photos = list.filter((a) => a.kind === "image").length;
-  const videos = list.length - photos;
+  const voices = list.filter((a) => a.kind === "audio").length;
+  const videos = list.length - photos - voices;
+  if (voices === list.length) return voices === 1 ? "Sent a voice note" : `Sent ${voices} voice notes`;
+  if (voices) return `Sent ${list.length} attachments`;
   if (photos && videos) return `Sent ${list.length} photos and videos`;
   if (videos) return videos === 1 ? "Sent a video" : `Sent ${videos} videos`;
   return photos === 1 ? "Sent a photo" : `Sent ${photos} photos`;
@@ -1154,7 +1224,11 @@ var MEDIA_MIME = /* @__PURE__ */ new Set([
   "video/mp4",
   "video/quicktime",
   "video/3gpp",
-  "video/webm"
+  "video/webm",
+  "audio/mp4",
+  "audio/webm",
+  "audio/aac",
+  "audio/mpeg"
 ]);
 var EXT = {
   "image/jpeg": "jpg",
@@ -1165,7 +1239,11 @@ var EXT = {
   "video/mp4": "mp4",
   "video/quicktime": "mov",
   "video/3gpp": "3gp",
-  "video/webm": "webm"
+  "video/webm": "webm",
+  "audio/mp4": "m4a",
+  "audio/webm": "weba",
+  "audio/aac": "aac",
+  "audio/mpeg": "mp3"
 };
 var MEDIA_URLS_MAX = 300;
 function checkUploads(actorId, drafts) {
@@ -1350,6 +1428,10 @@ async function dispatch(store2, ctx2, action, actorId, p, opts) {
       l = await load(store2, { complaintId });
       data = addPeople(l.db, ctx2, actorId, str(p, "complaintId"), p.userIds ?? []).length;
       break;
+    case "removePerson":
+      l = await load(store2, { complaintId });
+      removePerson(l.db, ctx2, actorId, str(p, "complaintId"), str(p, "userId"));
+      break;
     case "setSeverity":
       l = await load(store2, { complaintId });
       setSeverity(l.db, ctx2, actorId, str(p, "complaintId"), str(p, "severity"));
@@ -1407,6 +1489,12 @@ async function dispatch(store2, ctx2, action, actorId, p, opts) {
       await store2.updateAuthUser(target.id, { password: temp });
       return commit(store2, l, temp, () => store2.revokeSessions(target.id));
     }
+    case "createStaff": {
+      l = await load(store2);
+      const created = createStaffAccount(l.db, ctx2, actorId, p.input ?? {});
+      const temp = makeTempPassword(() => store2.random());
+      return createAuthAndCommit(store2, l, created, temp, (u) => ({ user: toPublic(u), password: temp }));
+    }
     case "decideProfileChange":
       l = await load(store2);
       decideProfileChange(l.db, ctx2, actorId, userId, p.approve === true);
@@ -1430,9 +1518,12 @@ async function register2(store2, ctx2, input) {
   const l = await load(store2);
   const u = register(l.db, ctx2, { ...input, photoUri: "pending-upload", consent: input.consent === true });
   u.photoUri = null;
+  return createAuthAndCommit(store2, l, u, input.password, toPublic);
+}
+async function createAuthAndCommit(store2, l, u, password, result) {
   let id;
   try {
-    id = await store2.createAuthUser(u.email, input.password);
+    id = await store2.createAuthUser(u.email, password);
   } catch {
     throw new ApiError("An account with this email already exists", 400, "email");
   }
@@ -1451,7 +1542,7 @@ async function register2(store2, ctx2, input) {
     await store2.deleteAuthUser(id);
     throw e;
   }
-  return { data: toPublic(u), notifications: ch.notificationsInsert };
+  return { data: result(u), notifications: ch.notificationsInsert };
 }
 async function updateProfile2(store2, ctx2, actorId, p) {
   const changes = p.changes ?? {};
@@ -1505,7 +1596,7 @@ async function deleteAccount2(store2, ctx2, actorId, p) {
 }
 async function uploadUrls(store2, actorId, p) {
   const files = Array.isArray(p.files) ? p.files : [];
-  if (files.length === 0 || files.length > 3) throw new ApiError("Add up to 3 photos or videos");
+  if (files.length === 0 || files.length > 3) throw new ApiError("Add up to 3 photos, videos or voice notes");
   const users = await store2.profiles();
   const me = users.find((u) => u.id === actorId);
   if (!me || me.status === "deleted" || me.status === "rejected") throw new ApiError("This account is closed", 403);
@@ -1516,7 +1607,7 @@ async function uploadUrls(store2, actorId, p) {
       return { path: `avatars/${actorId}/${randomName(store2)}.jpg`, mime };
     }
     if (me.status !== "approved") throw new ApiError(inactiveMessage(me), 403);
-    if (!MEDIA_MIME.has(mime)) throw new ApiError("Only photos and videos can be added");
+    if (!MEDIA_MIME.has(mime)) throw new ApiError("Only photos, videos and voice notes can be added");
     return { path: `uploads/${actorId}/${randomName(store2)}.${EXT[mime]}`, mime };
   });
   return { data: await store2.signUploads(wanted), notifications: [] };

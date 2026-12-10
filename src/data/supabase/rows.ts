@@ -299,6 +299,8 @@ export type ApiAction =
   | 'createComplaint'
   | 'joinComplaint'
   | 'addPeople'
+  | 'removePerson'
+  | 'createStaff'
   | 'setSeverity'
   | 'changeStatus'
   | 'reopenComplaint'

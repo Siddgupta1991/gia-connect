@@ -8,6 +8,7 @@ import { Avatar } from './Avatar';
 import { RoleTag } from './Badges';
 import { EmptyState } from './Card';
 import { t } from '../i18n';
+import { displayName } from '../domain/labels';
 
 interface Props {
   people: PublicUser[];
@@ -66,7 +67,7 @@ export function PeoplePicker({ people, selected, onChange }: Props) {
               <Avatar name={item.name} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <AppText variant="bodyStrong" numberOfLines={1}>
-                  {item.name}
+                  {displayName(item)}
                 </AppText>
                 <AppText variant="label" color={colors.textSecondary} numberOfLines={1}>
                   {item.industryName}

@@ -59,7 +59,7 @@ export type CategoryId = 'road' | 'water' | 'dead_animal' | 'parking' | 'other';
 export type Severity = 'low' | 'medium' | 'high' | 'critical';
 export type Status = 'open' | 'in_progress' | 'fixed' | 'resolved';
 
-export type AttachmentKind = 'image' | 'video';
+export type AttachmentKind = 'image' | 'video' | 'audio';
 
 /** A photo or video. `uri` points at a file kept in the app's own storage on this phone. */
 export interface Attachment {

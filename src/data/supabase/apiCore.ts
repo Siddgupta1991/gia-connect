@@ -130,6 +130,10 @@ const MEDIA_MIME = new Set([
   'video/quicktime',
   'video/3gpp',
   'video/webm',
+  'audio/mp4',
+  'audio/webm',
+  'audio/aac',
+  'audio/mpeg',
 ]);
 const EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -141,6 +145,10 @@ const EXT: Record<string, string> = {
   'video/quicktime': 'mov',
   'video/3gpp': '3gp',
   'video/webm': 'webm',
+  'audio/mp4': 'm4a',
+  'audio/webm': 'weba',
+  'audio/aac': 'aac',
+  'audio/mpeg': 'mp3',
 };
 const MEDIA_URLS_MAX = 300;
 
@@ -380,6 +388,10 @@ async function dispatch(
       l = await load(store, { complaintId });
       data = E.addPeople(l.db, ctx, actorId, str(p, 'complaintId'), (p.userIds as string[]) ?? []).length;
       break;
+    case 'removePerson':
+      l = await load(store, { complaintId });
+      E.removePerson(l.db, ctx, actorId, str(p, 'complaintId'), str(p, 'userId'));
+      break;
     case 'setSeverity':
       l = await load(store, { complaintId });
       E.setSeverity(l.db, ctx, actorId, str(p, 'complaintId'), str(p, 'severity') as Severity);
@@ -438,6 +450,12 @@ async function dispatch(
       await store.updateAuthUser(target.id, { password: temp });
       return commit(store, l, temp, () => store.revokeSessions(target.id));
     }
+    case 'createStaff': {
+      l = await load(store);
+      const created = A.createStaffAccount(l.db, ctx, actorId, (p.input ?? {}) as A.StaffInput);
+      const temp = A.makeTempPassword(() => store.random());
+      return createAuthAndCommit(store, l, created, temp, (u) => ({ user: toPublic(u), password: temp }));
+    }
     case 'decideProfileChange':
       l = await load(store);
       A.decideProfileChange(l.db, ctx, actorId, userId, p.approve === true);
@@ -470,9 +488,14 @@ async function register(store: Store, ctx: E.Ctx, input: RegisterInput): Promise
   const l = await load(store);
   const u = A.register(l.db, ctx, { ...input, photoUri: 'pending-upload', consent: input.consent === true });
   u.photoUri = null;
+  return createAuthAndCommit(store, l, u, input.password, toPublic);
+}
+
+/** Creates the sign-in for a new account, then saves it under the auth id. Undoes the sign-in if saving fails. */
+async function createAuthAndCommit(store: Store, l: Loaded, u: User, password: string, result: (u: User) => unknown): Promise<Result> {
   let id: string;
   try {
-    id = await store.createAuthUser(u.email, input.password);
+    id = await store.createAuthUser(u.email, password);
   } catch {
     throw new ApiError('An account with this email already exists', 400, 'email');
   }
@@ -492,7 +515,7 @@ async function register(store: Store, ctx: E.Ctx, input: RegisterInput): Promise
     await store.deleteAuthUser(id); // keep auth and profiles in step
     throw e;
   }
-  return { data: toPublic(u), notifications: ch.notificationsInsert };
+  return { data: result(u), notifications: ch.notificationsInsert };
 }
 
 // ---------- Own account ----------
@@ -556,7 +579,7 @@ async function deleteAccount(store: Store, ctx: E.Ctx, actorId: string, p: Paylo
 /** One-time upload links: profile photos to avatars/<me>/, complaint and chat media to uploads/<me>/. */
 async function uploadUrls(store: Store, actorId: string, p: Payload): Promise<Result> {
   const files = Array.isArray(p.files) ? (p.files as { kind?: string; mime?: string }[]) : [];
-  if (files.length === 0 || files.length > 3) throw new ApiError('Add up to 3 photos or videos');
+  if (files.length === 0 || files.length > 3) throw new ApiError('Add up to 3 photos, videos or voice notes');
   const users = await store.profiles();
   const me = users.find((u) => u.id === actorId);
   if (!me || me.status === 'deleted' || me.status === 'rejected') throw new ApiError('This account is closed', 403);
@@ -567,7 +590,7 @@ async function uploadUrls(store: Store, actorId: string, p: Payload): Promise<Re
       return { path: `avatars/${actorId}/${randomName(store)}.jpg`, mime };
     }
     if (me.status !== 'approved') throw new ApiError(A.inactiveMessage(me), 403);
-    if (!MEDIA_MIME.has(mime)) throw new ApiError('Only photos and videos can be added');
+    if (!MEDIA_MIME.has(mime)) throw new ApiError('Only photos, videos and voice notes can be added');
     return { path: `uploads/${actorId}/${randomName(store)}.${EXT[mime]}`, mime };
   });
   return { data: await store.signUploads(wanted), notifications: [] };

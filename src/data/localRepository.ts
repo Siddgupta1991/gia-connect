@@ -266,6 +266,16 @@ export class LocalRepository implements Repository {
     await this.mutate((d) => A.stepDown(d, this.ctx, actorId));
   }
 
+  async createStaff(actorId: string, input: A.StaffInput) {
+    const password = A.makeTempPassword();
+    const user = await this.mutate((d) => {
+      const u = A.createStaffAccount(d, this.ctx, actorId, input);
+      u.password = password;
+      return toPublic(u);
+    });
+    return { user, password };
+  }
+
   async resetMemberPassword(actorId: string, userId: string) {
     const temp = A.makeTempPassword();
     await this.mutate((d) => {
@@ -325,6 +335,10 @@ export class LocalRepository implements Repository {
   async addPeople(actorId: string, complaintId: string, userIds: string[]) {
     const added = await this.mutate((d) => E.addPeople(d, this.ctx, actorId, complaintId, userIds));
     return added.length;
+  }
+
+  async removePerson(actorId: string, complaintId: string, userId: string) {
+    await this.mutate((d) => E.removePerson(d, this.ctx, actorId, complaintId, userId));
   }
 
   setSeverity(actorId: string, complaintId: string, severity: Severity) {

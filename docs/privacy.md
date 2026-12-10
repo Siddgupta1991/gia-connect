@@ -12,7 +12,7 @@ When you sign up: your full name, photo, mobile number, email, company name, des
 
 ## Who can see it
 
-Approved GIA members can see your name, photo, company, designation and plot number. Your mobile number, email, address and membership number are visible only to you, the GIA admin and moderators, and members who share a complaint with you. Complaints and their chats are visible only to the people in them and the admin.
+Approved GIA members can see your name, photo, company, designation and plot number. Your mobile number, email, address and membership number are visible only to you, the GIA admin and sub-admins, and members who share a complaint with you. Complaints and their chats are visible only to the people in them and the admin.
 
 ## Why we use it
 
@@ -50,7 +50,7 @@ GIA Connect, गोविंदपुरा इंडस्ट्रियल �
 
 ## इसे कौन देख सकता है
 
-स्वीकृत GIA सदस्य आपका नाम, फ़ोटो, कंपनी, पद और प्लॉट नंबर देख सकते हैं। आपका मोबाइल नंबर, ईमेल, पता और सदस्यता संख्या केवल आप, GIA एडमिन और मॉडरेटर, और आपके साथ किसी शिकायत में शामिल सदस्य देख सकते हैं। शिकायतें और उनकी चैट केवल उनमें शामिल लोग और एडमिन देख सकते हैं।
+स्वीकृत GIA सदस्य आपका नाम, फ़ोटो, कंपनी, पद और प्लॉट नंबर देख सकते हैं। आपका मोबाइल नंबर, ईमेल, पता और सदस्यता संख्या केवल आप, GIA एडमिन और सब-एडमिन, और आपके साथ किसी शिकायत में शामिल सदस्य देख सकते हैं। शिकायतें और उनकी चैट केवल उनमें शामिल लोग और एडमिन देख सकते हैं।
 
 ## हम इसका उपयोग क्यों करते हैं
 

@@ -6,6 +6,8 @@ import { useEffect, type ComponentProps } from 'react';
 import { View } from 'react-native';
 import { onPushOpened } from '../push/push';
 import { AllComplaintsScreen } from '../screens/admin/AllComplaints';
+import { CreateStaffScreen } from '../screens/admin/CreateStaff';
+import { ExportReportScreen } from '../screens/admin/ExportReport';
 import { needsDecision, PeopleScreen } from '../screens/admin/People';
 import { ChangePasswordScreen, MustChangePasswordScreen } from '../screens/shared/ChangePassword';
 import { BroadcastDetailScreen } from '../screens/admin/BroadcastDetail';
@@ -141,6 +143,8 @@ function SignedInStack() {
         <Stack.Screen name="BroadcastDetail" component={BroadcastDetailScreen} />
         <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
         <Stack.Screen name="People" component={PeopleScreen} />
+        <Stack.Screen name="CreateStaff" component={CreateStaffScreen} />
+        <Stack.Screen name="ExportReport" component={ExportReportScreen} />
         <Stack.Screen name="Directory" component={DirectoryScreen} />
         <Stack.Screen name="Person" component={PersonScreen} />
         <Stack.Screen name="EditProfile" component={EditProfileScreen} />

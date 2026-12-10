@@ -18,14 +18,14 @@ export const SEVERITY_RANK: Record<Severity, number> = { low: 1, medium: 2, high
 
 export const ROLE_LABEL: Record<Role, string> = {
   member: 'Member',
-  moderator: 'Moderator',
+  moderator: 'Sub-admin',
   admin: 'Admin',
 };
 
 export const AUDIENCE_LABEL: Record<Audience, string> = {
   everyone: 'Everyone',
   members: 'All members',
-  moderators: 'All moderators',
+  moderators: 'All sub-admins',
   selected: 'Selected people',
   complaint: 'Everyone in one complaint',
 };
@@ -35,6 +35,17 @@ export const SEVERITIES: Severity[] = ['low', 'medium', 'high', 'critical'];
 
 export function complaintNo(n: number): string {
   return `#${n}`;
+}
+
+/** "Anil Sharma (Sharma Auto Components)": how people are shown across the app. */
+export function displayName(u: { name: string; industryName?: string }): string {
+  const company = (u.industryName ?? '').trim();
+  return company && company !== u.name ? `${u.name} (${company})` : u.name;
+}
+
+/** "Anil (Sharma Auto Components)": the short form used in chat updates. */
+export function shortName(u: { name: string; industryName?: string }): string {
+  return displayName({ name: firstName(u.name), industryName: u.industryName });
 }
 
 export function firstName(name: string): string {

@@ -13,7 +13,7 @@ import { DESIGNATION_LABEL } from '../../components/ProfileForm';
 import { TextField } from '../../components/TextField';
 import { useToast } from '../../components/Toast';
 import { repo } from '../../data';
-import { ROLE_LABEL } from '../../domain/labels';
+import { displayName, ROLE_LABEL } from '../../domain/labels';
 import type { AccountEvent, AccountStatus, PublicUser, Role } from '../../domain/types';
 import { t } from '../../i18n';
 import type { RootScreenProps } from '../../navigation/types';
@@ -163,7 +163,7 @@ export function PersonScreen({ route }: RootScreenProps<'Person'>) {
 
   return (
     <Screen>
-      <ScreenHeader title={person.name} back />
+      <ScreenHeader title={displayName(person)} back />
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.top}>
           <Avatar name={person.name} photo={person.photoUri} size={112} />
@@ -233,6 +233,9 @@ export function PersonScreen({ route }: RootScreenProps<'Person'>) {
             ) : null}
             {person.status === 'approved' ? (
               <>
+                {person.role === 'moderator' ? (
+                  <Button title="Remove sub-admin" icon="user-minus" variant="secondary" loading={busy} onPress={() => run(() => repo.setRole(me.id, person.id, 'member'), t('{name} is no longer a sub-admin', { name: person.name }))} />
+                ) : null}
                 <Button title="Change role" icon="shield" variant="secondary" onPress={() => setRoleSheet(true)} />
                 <Button title="Hand over admin to this person" icon="repeat" variant="secondary" onPress={() => setDialog({ kind: 'handover' })} />
                 <Button title="Give a temporary password" icon="key" variant="secondary" onPress={() => setDialog({ kind: 'temp' })} />
@@ -342,7 +345,7 @@ export function PersonScreen({ route }: RootScreenProps<'Person'>) {
           />
         ))}
         <AppText variant="caption" color={colors.textSecondary}>
-          {t('Moderators work on complaints they are added to. Making someone admin adds a co-admin; you stay admin too.')}
+          {t('Sub-admins work on complaints they are added to. Making someone admin adds a co-admin; you stay admin too.')}
         </AppText>
       </BottomSheet>
     </Screen>

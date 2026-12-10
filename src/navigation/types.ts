@@ -24,6 +24,8 @@ export type RootStackParamList = {
   BroadcastDetail: { id: string };
   ChangePassword: undefined;
   People: undefined;
+  CreateStaff: undefined;
+  ExportReport: undefined;
 };
 
 export type RootScreenProps<T extends keyof RootStackParamList> = NativeStackScreenProps<RootStackParamList, T>;

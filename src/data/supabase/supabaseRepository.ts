@@ -2,7 +2,7 @@ import { createClient, FunctionsHttpError, type RealtimeChannel, type SupabaseCl
 import { AppState, type AppStateStatus } from 'react-native';
 import type { BroadcastInput, NewComplaintInput } from '../../domain/engine';
 import { DomainError } from '../../domain/engine';
-import type { ProfileChanges } from '../../domain/accounts';
+import type { ProfileChanges, StaffInput } from '../../domain/accounts';
 import type {
   AccountEvent,
   AppNotification,
@@ -206,7 +206,7 @@ export class SupabaseRepository implements Repository {
    */
   private async upload(kind: 'avatar' | 'media', files: AttachmentDraft[]): Promise<string[]> {
     if (files.length === 0) return [];
-    if (files.length > LIMITS.attachmentsMax) throw new DomainError(`Add up to ${LIMITS.attachmentsMax} photos or videos`);
+    if (files.length > LIMITS.attachmentsMax) throw new DomainError(`Add up to ${LIMITS.attachmentsMax} photos, videos or voice notes`);
     let prepared;
     try {
       prepared = await Promise.all(files.map((f) => prepareUpload(f, kind === 'avatar' ? AVATAR_MAX_WIDTH : PHOTO_MAX_WIDTH)));
@@ -398,6 +398,10 @@ export class SupabaseRepository implements Repository {
     return this.afterWrite(this.call<void>('stepDown', { password }));
   }
 
+  createStaff(_actorId: string, input: StaffInput) {
+    return this.afterWrite(this.call<{ user: PublicUser; password: string }>('createStaff', { input }));
+  }
+
   resetMemberPassword(_actorId: string, userId: string) {
     return this.afterWrite(this.call<string>('resetMemberPassword', { userId }));
   }
@@ -450,6 +454,10 @@ export class SupabaseRepository implements Repository {
 
   joinComplaint(_actorId: string, complaintId: string) {
     return this.afterWrite(this.call<Complaint>('joinComplaint', { complaintId }));
+  }
+
+  async removePerson(_actorId: string, complaintId: string, userId: string) {
+    await this.afterWrite(this.call<null>('removePerson', { complaintId, userId }));
   }
 
   addPeople(_actorId: string, complaintId: string, userIds: string[]) {

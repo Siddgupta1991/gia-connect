@@ -10,12 +10,14 @@ import { Card } from '../../components/Card';
 import { CategoryIcon } from '../../components/ComplaintCard';
 import { IconButton, LoadingBlock, Screen } from '../../components/Layout';
 import { MessageBubble, SystemMessage } from '../../components/Messages';
+import { ResolveNotice } from '../../components/ResolveNotice';
+import { appendText, DictateButton } from '../../components/Voice';
 import { BottomSheet, ConfirmDialog } from '../../components/Overlays';
 import { TextField } from '../../components/TextField';
 import { useToast } from '../../components/Toast';
 import { repo } from '../../data';
 import { getCategory } from '../../domain/categories';
-import { complaintNo } from '../../domain/labels';
+import { complaintNo, displayName } from '../../domain/labels';
 import { sheetStatusOptions } from '../../domain/lifecycle';
 import type { AttachmentDraft, Complaint, Message } from '../../domain/types';
 import { LIMITS } from '../../domain/validation';
@@ -71,6 +73,8 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
   const [reopenOpen, setReopenOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [reopening, setReopening] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
 
   const isAdmin = me.role === 'admin';
   const isComplainant = c.createdBy === me.id;
@@ -128,11 +132,12 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
   const cat = getCategory(c.category);
   const header = (
     <View style={styles.headerBlock}>
+      {resolved ? null : <ResolveNotice />}
       <View style={styles.catRow}>
         <CategoryIcon category={c.category} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <AppText variant="label" color={colors.textSecondary}>
-            {t(cat.name)} · {t('raised {when} by {who}', { when: formatDate(c.createdAt), who: userById(c.createdBy)?.name ?? t('a member') })}
+            {t(cat.name)} · {t('raised {when} by {who}', { when: formatDate(c.createdAt), who: (() => { const u = userById(c.createdBy); return u ? displayName(u) : t('a member'); })() })}
           </AppText>
           <AppText variant="sectionTitle">{t(c.subCategory)}</AppText>
           <View style={styles.locRow}>
@@ -169,7 +174,22 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
           {people.map((id) => {
             const u = userById(id);
             if (!u) return null;
-            return <PersonRow key={id} person={u} sub={`${u.industryName} · ${t('Plot {p}', { p: u.plotNo })}`} right={id === me.id ? null : <CallButton person={u} />} />;
+            const canRemove = isAdmin && !resolved && id !== c.createdBy && id !== me.id;
+            return (
+              <PersonRow
+                key={id}
+                person={u}
+                sub={id === c.createdBy ? `${t('Raised this complaint')} · ${t('Plot {p}', { p: u.plotNo })}` : t('Plot {p}', { p: u.plotNo })}
+                right={
+                  id === me.id ? null : (
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <CallButton person={u} />
+                      {canRemove ? <IconButton icon="user-x" label={t('Remove {name}', { name: displayName(u) })} color={colors.danger} onPress={() => setRemoving(id)} /> : null}
+                    </View>
+                  )
+                }
+              />
+            );
           })}
         </View>
         {c.joinedByIds.length > 0 ? (
@@ -221,7 +241,7 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
                       <AppText variant="bodyStrong">{t('Resolved')}</AppText>
                     </View>
                     <AppText color={colors.textSecondary}>
-                      By {userById(c.resolvedBy)?.name ?? 'the team'}
+                      {t('By {who}', { who: (() => { const r = userById(c.resolvedBy); return r ? displayName(r) : t('the team'); })() })}
                       {c.resolvedAt ? ` on ${formatDateTime(c.resolvedAt)}` : ''}
                     </AppText>
                     <AppText variant="caption" color={colors.textSecondary}>
@@ -250,7 +270,7 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
                 <MessageBubble
                   text={item.text}
                   mine={item.senderId === me.id}
-                  senderName={userById(item.senderId)?.name ?? 'Unknown'}
+                  senderName={(() => { const s = userById(item.senderId); return s ? displayName(s) : t('Unknown'); })()}
                   createdAt={item.createdAt}
                   attachments={item.attachments}
                 />
@@ -304,6 +324,29 @@ function Thread({ complaint: c }: { complaint: Complaint }) {
         loading={busyResolve}
         onConfirm={resolveNow}
         onCancel={() => setResolving(false)}
+      />
+
+      <ConfirmDialog
+        visible={removing !== null}
+        title={t('Remove {name} from this complaint?', { name: removing ? displayName(userById(removing) ?? { name: '?' }) : '' })}
+        message="They will no longer see this complaint or its chat."
+        confirmLabel="Remove"
+        destructive
+        loading={removeBusy}
+        onConfirm={async () => {
+          if (!removing) return;
+          setRemoveBusy(true);
+          try {
+            await repo.removePerson(me.id, c.id, removing);
+            toast(t('Removed from the complaint'));
+            setRemoving(null);
+          } catch (e) {
+            toast(errorText(e), 'error');
+          } finally {
+            setRemoveBusy(false);
+          }
+        }}
+        onCancel={() => setRemoving(null)}
       />
 
       <ConfirmDialog
@@ -362,7 +405,7 @@ function Composer({ complaintId, bottomInset }: { complaintId: string; bottomIns
           onPress={() => setAttachOpen(true)}
           disabled={remaining <= 0 || sending}
           accessibilityRole="button"
-          accessibilityLabel={t('Add photo or video')}
+          accessibilityLabel={t('Add photo, video or voice note')}
           style={({ pressed }) => [styles.attach, pressed && { backgroundColor: '#F5F5F4' }]}
         >
           <Feather name="paperclip" size={22} color={remaining > 0 ? colors.textSecondary : colors.border} />
@@ -380,6 +423,7 @@ function Composer({ complaintId, bottomInset }: { complaintId: string; bottomIns
           onBlur={() => setKeyboardOpen(false)}
           style={styles.input}
         />
+        {text.trim() ? null : <DictateButton size={40} onText={(s) => setText((cur) => appendText(cur, s).slice(0, LIMITS.messageMax))} />}
         <Pressable
           onPress={send}
           disabled={!canSend}

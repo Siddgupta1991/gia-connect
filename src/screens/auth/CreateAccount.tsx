@@ -106,7 +106,7 @@ export function CreateAccountScreen({ navigation }: RootScreenProps<'CreateAccou
         >
           <Feather name={form.consent ? 'check-square' : 'square'} size={24} color={show('consent') ? colors.danger : colors.primary} />
           <AppText style={{ flex: 1 }}>
-            {t('I agree that GIA members can see my name, photo and company, and that people in my complaints, moderators and the admin can see my mobile number, email and address.')}
+            {t('I agree that GIA members can see my name, photo and company, and that people in my complaints, sub-admins and the admin can see my mobile number, email and address.')}
           </AppText>
         </Pressable>
         <Button title="Read the privacy policy" variant="text" icon="shield" onPress={() => navigation.navigate('Privacy')} />
